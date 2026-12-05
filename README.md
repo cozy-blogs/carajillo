@@ -15,21 +15,21 @@ Newsletter subscription management for [Loops](https://loops.so/).
 
 ### Deploy on Netlify
 ```
-npm install
+pnpm install
 ./scripts/generate-env.bash >.env.production.local
 $EDITOR .env.production.local
-npx netlify site:create
+pnpm exec netlify site:create
 ./scripts/netlify-import-env.bash .env.production.local
 ```
 
 ### Local Development
 
 ```bash
-npm install
+pnpm install
 ./scripts/generate-env.bash >.env.development.local
 ln -s .env.development.local .env
-npm run prebuild
-npm run dev
+pnpm run prebuild
+pnpm run dev
 ```
 
 A sample subscription form will be available at: http://localhost:8888/.

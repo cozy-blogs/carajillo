@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build"
+  command = "pnpm run build"
   publish = "frontend/dist"
 
 # https://docs.netlify.com/build/configure-builds/file-based-configuration/#functions
