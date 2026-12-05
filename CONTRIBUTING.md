@@ -38,8 +38,8 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 3. **Run tests and checks**
    ```bash
-   npm test         # Run tests
-   npm run build    # Ensure build works
+   pnpm test         # Run tests
+   pnpm run build    # Ensure build works
    ```
 
 4. **Commit your changes**
@@ -61,7 +61,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 2. **Install dependencies**
    ```bash
-   npm install
+   pnpm install
    ```
 
 3. **Set up environment variables**
@@ -73,7 +73,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 4. **Run development server**
    ```bash
-   npm run dev
+   pnpm run dev
    ```
 
 ## Code Style
@@ -87,7 +87,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
 ## Testing
 
 - Write tests for all new features
-- Ensure all tests pass: `npm test`
+- Ensure all tests pass: `pnpm test`
 - Aim for good test coverage
 - Test edge cases and error conditions
 

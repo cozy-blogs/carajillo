@@ -35,17 +35,17 @@ Also update:
 
 ```bash
 # Check package.json is valid
-npm pack --dry-run
+pnpm pack --dry-run
 
 # Verify what will be published
-npm pack
+pnpm pack
 ```
 
 ### 3. Test Locally
 
 ```bash
 # Test the prepublish script
-npm run prepublishOnly
+pnpm run prepublishOnly
 ```
 
 ## Publishing Methods
@@ -80,10 +80,10 @@ npm run prepublishOnly
 npm login
 
 # Update version
-npm version patch  # or minor, major
+pnpm version patch  # or minor, major
 
 # Publish
-npm publish --access public
+pnpm publish --access public
 ```
 
 ## Version Management

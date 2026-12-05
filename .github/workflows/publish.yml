@@ -21,24 +21,26 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
       
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: '22.x'
           registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
+          cache: 'pnpm'
       
       - name: Install dependencies
-        run: npm install
+        run: pnpm install --frozen-lockfile
       
       - name: Publish to npm
         if: github.event_name == 'release'
-        run: npm publish --access public
+        run: pnpm publish --access public
       
       - name: Publish to npm (manual)
         if: github.event_name == 'workflow_dispatch'
         run: |
-          npm version ${{ github.event.inputs.version }} --no-git-tag-version
-          npm publish --access public
-
+          pnpm version ${{ github.event.inputs.version }} --no-git-tag-version
+          pnpm publish --access public
