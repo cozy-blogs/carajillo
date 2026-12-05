@@ -11,7 +11,7 @@ console.log(`Reading ${yamlPath}...`);
 const spec = yaml.load(fs.readFileSync(yamlPath, 'utf8'));
 
 const content = `// Auto-generated from openapi.yaml
-// Do not edit manually - run: npm run generate:openapi
+// Do not edit manually - run: pnpm run build:openapi
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const openApiSpec: any = ${JSON.stringify(spec, null, 2)};

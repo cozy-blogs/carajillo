@@ -28,7 +28,6 @@ pnpm exec netlify site:create
 pnpm install
 ./scripts/generate-env.bash >.env.development.local
 ln -s .env.development.local .env
-pnpm run prebuild
 pnpm run dev
 ```
 
