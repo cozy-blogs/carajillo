@@ -1,4 +1,4 @@
-import { LoopsClient, ContactProperty, Contact as LoopsContact, TransactionalEmail } from "loops";
+import { LoopsClient, ContactProperty, Contact as LoopsContact, TransactionalEmailResource } from "loops";
 import { Configuration, loadConfiguration } from "./config";
 
 /**
@@ -42,13 +42,13 @@ type DoubleOptInStatus = "pending" | "accepted" | "rejected" | null;
 export class Loops {
   private readonly client: LoopsClient;
   private readonly company: LoopsConfiguration["company"];
-  private readonly fetchTransactionalEmails: () => Promise<TransactionalEmail[]>;
+  private readonly fetchTransactionalEmails: () => Promise<TransactionalEmailResource[]>;
 
   constructor(config: LoopsConfiguration) {
     this.client = new LoopsClient(config.loopsSo.apiKey);
     this.company = config.company;
     this.fetchTransactionalEmails = unpaginate(
-      this.client.getTransactionalEmails.bind(this.client)
+      this.client.listTransactionalEmails.bind(this.client)
     );
   }
 
@@ -65,7 +65,7 @@ export class Loops {
    */
   async initialize(): Promise<void> {
     const properties: ContactProperty[] =
-      await this.client.getCustomProperties("custom");
+      await this.client.listContactProperties("custom");
 
     const upsertProperty = async (
       name: string,
@@ -131,7 +131,7 @@ export class Loops {
    * Get publicly available mailing lists.
    */
   async getMailingLists() {
-    const allMailingLists = await this.client.getMailingLists();
+    const allMailingLists = await this.client.listMailingLists();
     return allMailingLists.filter((mailingList) => mailingList.isPublic);
   }
 
@@ -287,7 +287,7 @@ export class Loops {
    * @param language  Preferred language
    * @returns transactional email object
    */
-  private async findTransactionalEmail(predicate: (email: TransactionalEmail) => boolean, language?: string) {
+  private async findTransactionalEmail(predicate: (email: TransactionalEmailResource) => boolean, language?: string) {
     const transactionalEmails = await this.fetchTransactionalEmails();
     const filtered = transactionalEmails.filter(predicate);
     if (filtered.length === 0)
