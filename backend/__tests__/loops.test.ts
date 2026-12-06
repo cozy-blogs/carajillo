@@ -2,10 +2,10 @@ const mockLoopsClientInstance = {
   findContact: jest.fn(),
   createContact: jest.fn(),
   updateContact: jest.fn(),
-  getMailingLists: jest.fn(),
-  getCustomProperties: jest.fn(),
+  listMailingLists: jest.fn(),
+  listContactProperties: jest.fn(),
   createContactProperty: jest.fn(),
-  getTransactionalEmails: jest.fn(),
+  listTransactionalEmails: jest.fn(),
   sendTransactionalEmail: jest.fn(),
 };
 
@@ -102,7 +102,7 @@ describe('loops', () => {
   describe('upsertContact', () => {
     it('should create new contact when not found', async () => {
       mockLoopsClientInstance.findContact.mockResolvedValue([]);
-      mockLoopsClientInstance.getMailingLists.mockResolvedValue([
+      mockLoopsClientInstance.listMailingLists.mockResolvedValue([
         { id: 'list-1', name: 'Newsletter', isPublic: true },
       ] as any);
       mockLoopsClientInstance.createContact.mockResolvedValue({
@@ -131,7 +131,7 @@ describe('loops', () => {
 
     it('should use all public mailing lists when none specified', async () => {
       mockLoopsClientInstance.findContact.mockResolvedValue([]);
-      mockLoopsClientInstance.getMailingLists.mockResolvedValue([
+      mockLoopsClientInstance.listMailingLists.mockResolvedValue([
         { id: 'list-1', name: 'Newsletter', isPublic: true },
         { id: 'list-2', name: 'Updates', isPublic: true },
       ] as any);
@@ -222,7 +222,7 @@ describe('loops', () => {
         { id: 'list-3', name: 'Another Public', isPublic: true },
       ];
 
-      mockLoopsClientInstance.getMailingLists.mockResolvedValue(mockLists as any);
+      mockLoopsClientInstance.listMailingLists.mockResolvedValue(mockLists as any);
 
       const result = await loops.getMailingLists();
 
@@ -243,7 +243,7 @@ describe('loops', () => {
         },
       ];
 
-      mockLoopsClientInstance.getTransactionalEmails.mockResolvedValue({
+      mockLoopsClientInstance.listTransactionalEmails.mockResolvedValue({
         data: mockTransactionalEmails,
         pagination: { nextCursor: null, nextPage: null },
       } as any);
@@ -283,7 +283,7 @@ describe('loops', () => {
         },
       ];
 
-      mockLoopsClientInstance.getTransactionalEmails.mockResolvedValue({
+      mockLoopsClientInstance.listTransactionalEmails.mockResolvedValue({
         data: mockTransactionalEmails,
         pagination: { nextCursor: null, nextPage: null },
       } as any);
@@ -302,7 +302,7 @@ describe('loops', () => {
     });
 
     it('should throw error when no confirmation email is found', async () => {
-      mockLoopsClientInstance.getTransactionalEmails.mockResolvedValue({
+      mockLoopsClientInstance.listTransactionalEmails.mockResolvedValue({
         data: [],
         pagination: { nextCursor: null, nextPage: null },
       } as any);
@@ -327,7 +327,7 @@ describe('loops', () => {
       };
       const loopsWithCustomConfig = new Loops(customConfig);
 
-      mockLoopsClientInstance.getTransactionalEmails.mockResolvedValue({
+      mockLoopsClientInstance.listTransactionalEmails.mockResolvedValue({
         data: [
           {
             id: 'email-789',
@@ -358,7 +358,7 @@ describe('loops', () => {
 
   describe('initialize', () => {
     it('should create custom properties if they do not exist', async () => {
-      mockLoopsClientInstance.getCustomProperties.mockResolvedValue([] as any);
+      mockLoopsClientInstance.listContactProperties.mockResolvedValue([] as any);
       mockLoopsClientInstance.createContactProperty.mockResolvedValue(
         undefined as any
       );
@@ -376,7 +376,7 @@ describe('loops', () => {
     });
 
     it('should not create properties that already exist', async () => {
-      mockLoopsClientInstance.getCustomProperties.mockResolvedValue([
+      mockLoopsClientInstance.listContactProperties.mockResolvedValue([
         { key: 'language', type: 'string' },
         { key: 'xOptInStatus', type: 'string' },
       ] as any);
