@@ -29,6 +29,11 @@ JWT_EXPIRATION=1 year # default: 1 year
 # Loops.so API key
 # https://app.loops.so/settings?page=api
 LOOPS_SO_SECRET=your-secret-key-here # required
+# Contact property with the double opt-in status
+LOOPS_OPT_IN_PROPERTY=xOptInStatus # default: xOptInStatus
+# Space separated IDs of mailing lists managed by Carajillo
+# default: all public lists
+# LOOPS_MAILING_LISTS=list-id-1 list-id-2
 
 # CAPTCHA provider (recaptcha|none)
 CAPTCHA_PROVIDER=recaptcha # default: 'recaptcha'

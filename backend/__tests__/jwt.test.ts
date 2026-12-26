@@ -29,10 +29,10 @@ describe('JWT', () => {
       mockSign.mockReturnValue('mock-token');
 
       const issuer = new URL('https://example.com');
-      const token = createToken(testConfig, testEmail, issuer);
+      const token = createToken(testConfig, { email: testEmail, mailingLists: ['list-1'] }, issuer);
 
       expect(mockSign).toHaveBeenCalledWith(
-        {},
+        { mailingLists: ['list-1'] },
         testConfig.jwtSecret,
         expect.objectContaining({
           subject: testEmail,
@@ -48,9 +48,9 @@ describe('JWT', () => {
   describe('validateToken', () => {
     it('should return email when token is valid', () => {
       const mockVerify = jwt.verify as jest.Mock;
-      mockVerify.mockReturnValue({ sub: testEmail });
+      mockVerify.mockReturnValue({ sub: testEmail, mailingLists: ['list-1'] });
 
-      const email = validateToken(testConfig, 'valid-token', testIssuer);
+      const identity = validateToken(testConfig, 'valid-token', testIssuer);
 
       expect(mockVerify).toHaveBeenCalledWith(
         'valid-token',
@@ -61,7 +61,7 @@ describe('JWT', () => {
           issuer: testIssuer,
         })
       );
-      expect(email).toBe(testEmail);
+      expect(identity).toEqual({ email: testEmail, mailingLists: ['list-1'] });
     });
 
     it('should throw HttpError with expired-token reason when token is expired', () => {
@@ -116,7 +116,7 @@ describe('JWT', () => {
   describe('authenticate', () => {
     it('should extract and validate token from Authorization header', () => {
       const mockVerify = jwt.verify as jest.Mock;
-      mockVerify.mockReturnValue({ sub: testEmail });
+      mockVerify.mockReturnValue({ sub: testEmail, mailingLists: ['list-1'] });
 
       const mockRequest = {
         headers: {
@@ -125,9 +125,9 @@ describe('JWT', () => {
         hostname: testIssuer,
       } as unknown as Request;
 
-      const email = authenticate(testConfig, mockRequest);
+      const identity = authenticate(testConfig, mockRequest);
 
-      expect(email).toBe(testEmail);
+      expect(identity).toEqual({ email: testEmail, mailingLists: ['list-1'] });
       expect(mockVerify).toHaveBeenCalled();
     });
 

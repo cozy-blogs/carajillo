@@ -8,6 +8,17 @@ const ALGORITHM : Algorithm = 'HS512'; // HMAC with SHA-512 hash
 
 export type Role = 'subscriber' | 'admin';
 
+/** User identified by the token. */
+export interface Identity {
+  email: string;
+
+  /**
+   * IDs of the mailing lists requested in the subscription form.
+   * Undefined in tokens issued before the lists were stored there and in accounts without mailing lists.
+   */
+  mailingLists?: string[];
+}
+
 export type AuthenticationOptions = {
   role?: Role;
   acceptExpired?: boolean;
@@ -16,10 +27,10 @@ export type AuthenticationOptions = {
 /***
  * Create Json Web Token to authorize future requests.
  *
- * @param email  User's email address
+ * @param identity  User's email address and the mailing lists to join on confirmation
  * @see https://datatracker.ietf.org/doc/html/rfc7519
  */
-export function createToken(config: ServerConfiguration, email: string, issuer: URL): string
+export function createToken(config: ServerConfiguration, {email, mailingLists}: Identity, issuer: URL): string
 {
   const options : SignOptions = {
       subject: email,
@@ -29,10 +40,10 @@ export function createToken(config: ServerConfiguration, email: string, issuer: 
   };
   console.debug('createToken', options);
 
-  return sign ({}, config.jwtSecret, options);
+  return sign(mailingLists === undefined ? {} : {mailingLists}, config.jwtSecret, options);
 }
 
-export function authenticate(config: ServerConfiguration, req: Request, options?: AuthenticationOptions): string {
+export function authenticate(config: ServerConfiguration, req: Request, options?: AuthenticationOptions): Identity {
   const token = req.headers.authorization?.match(/Bearer ([^ ]+)/);
   if (!token)
     throw new HttpError({statusCode: 401, reason: 'missing-token', message: 'Unauthorized'});
@@ -46,9 +57,9 @@ export function authenticate(config: ServerConfiguration, req: Request, options?
  * Verify token signature.
  *
  * Throws 401 Unauthorized if verification fails.
- * @return User's email address
+ * @return User's email address and requested mailing lists
  */
-export function validateToken(config: ServerConfiguration, jwt: string, issuer: string, options?: AuthenticationOptions): string
+export function validateToken(config: ServerConfiguration, jwt: string, issuer: string, options?: AuthenticationOptions): Identity
 {
   // @todo add way rotate the server secret
   let payload: JwtPayload;
@@ -101,5 +112,5 @@ export function validateToken(config: ServerConfiguration, jwt: string, issuer: 
     });
   }
 
-  return payload.sub;
+  return {email: payload.sub, mailingLists: payload.mailingLists};
 }

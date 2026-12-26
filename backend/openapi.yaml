@@ -43,13 +43,13 @@ paths:
   /lists:
     get:
       summary: Get mailing lists
-      description: Retrieves the list of publicly available mailing lists
+      description: Retrieves the mailing lists managed by Carajillo, by default all public lists
       operationId: getMailingLists
       tags:
         - Mailing Lists
       responses:
         '200':
-          description: List of publicly available mailing lists
+          description: Mailing lists managed by Carajillo
           content:
             application/json:
               schema:
@@ -109,7 +109,7 @@ paths:
 
     put:
       summary: Update user's subscription
-      description: Confirms subscription, subscribes to mailing lists or unsubscribes from mailing lists.
+      description: Confirms subscription, subscribes to mailing lists or unsubscribes from the managed mailing lists.
       operationId: updateSubscription
       tags:
         - Subscription
@@ -127,13 +127,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UpdateSubscriptionResponse'
+                $ref: '#/components/schemas/SubscriptionStatus'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -303,7 +305,7 @@ components:
           type: array
           items:
             type: string
-          description: Array of mailing list IDs to subscribe to (optional, defaults to subscribe to all mailing lists)
+          description: Array of mailing list IDs to subscribe to (optional, defaults to all managed mailing lists). The contact joins them when the email is confirmed.
           default: []
           example: ["clx1234567890", "clx0987654321"]
         language:
@@ -348,6 +350,7 @@ components:
         - subscribed
         - optInStatus
         - mailingLists
+        - requestedMailingLists
       properties:
         success:
           type: boolean
@@ -358,7 +361,7 @@ components:
           example: "user@example.com"
         subscribed:
           type: boolean
-          description: Overall subscription status
+          description: Whether the contact receives any managed mailing list (any email in an account without mailing lists)
           example: true
         optInStatus:
           type: string
@@ -370,6 +373,18 @@ components:
           items:
             $ref: '#/components/schemas/MailingListWithSubscription'
           description: List of mailing lists with subscription status
+        requestedMailingLists:
+          type: array
+          items:
+            type: string
+          description: IDs of mailing lists from the confirmation link that the contact does not receive
+        blockedMailingLists:
+          type: array
+          items:
+            type: string
+          description: >
+            IDs of mailing lists that could not be joined, because the person left them in the Loops preference center.
+            Only in reply to an update.
         referer:
           type: string
           format: uri
@@ -385,6 +400,7 @@ components:
             name: "Newsletter"
             description: "Weekly newsletter with updates"
             subscribed: true
+        requestedMailingLists: []
 
     MailingListWithSubscription:
       allOf:
@@ -411,35 +427,16 @@ components:
           example: "user@example.com"
         subscribe:
           type: boolean
-          description: Subscribe (true) or unsubscribe (false)
+          description: Subscribe (true) or unsubscribe from all managed mailing lists (false)
           example: true
         mailingLists:
           type: object
           additionalProperties:
             type: boolean
-          description: Object mapping mailing list IDs to subscription status
+          description: Object mapping mailing list IDs to subscription status. When missing, subscribing joins the lists from the confirmation link.
           example:
             "clx1234567890": true
             "clx0987654321": false
-      additionalProperties: false
-
-    UpdateSubscriptionResponse:
-      type: object
-      required:
-        - success
-        - email
-        - subscribed
-      properties:
-        success:
-          type: boolean
-          example: true
-        email:
-          type: string
-          format: email
-          example: "user@example.com"
-        subscribed:
-          type: boolean
-          example: true
       additionalProperties: false
 
     RefreshUserTokenRequest:

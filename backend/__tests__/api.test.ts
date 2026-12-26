@@ -10,7 +10,7 @@ import type { Configuration } from '../config';
 const testConfiguration: Configuration = {
   company: { name: 'Test Company', address: '123 Test St', logo: 'https://example.com/logo.png' },
   server: { numberOfProxies: 1, corsOrigin: ['https://example.com'], jwtSecret: 'test-jwt-secret', jwtExpiration: 3600, environment: 'test' },
-  loopsSo: { apiKey: 'test-loops-api-key' },
+  loopsSo: { apiKey: 'test-loops-api-key', optInProperty: 'xOptInStatus' },
   captcha: { provider: 'recaptcha', siteKey: 'test-site-key', secret: 'test-recaptcha-secret', threshold: 0.5, branding: 'disclaimer' },
 };
 jest.mock('../config', () => ({
@@ -142,7 +142,7 @@ describe('API routes', () => {
 
   describe('GET /api/subscription', () => {
     it('should return subscription status with valid token', async () => {
-      (jwt.authenticate as jest.Mock).mockReturnValue('test@example.com');
+      (jwt.authenticate as jest.Mock).mockReturnValue({ email: 'test@example.com', mailingLists: ['list-1'] });
       (subscription.getSubscription as jest.Mock).mockResolvedValue({
         success: true,
         email: 'test@example.com',
@@ -176,7 +176,7 @@ describe('API routes', () => {
 
   describe('PUT /api/subscription', () => {
     it('should update subscription with valid token', async () => {
-      (jwt.authenticate as jest.Mock).mockReturnValue('test@example.com');
+      (jwt.authenticate as jest.Mock).mockReturnValue({ email: 'test@example.com', mailingLists: ['list-1'] });
       (subscription.updateSubscription as jest.Mock).mockResolvedValue({
         success: true,
         email: 'test@example.com',
@@ -193,10 +193,12 @@ describe('API routes', () => {
         .expect(200);
 
       expect(response.body.subscribed).toBe(true);
+      expect(subscription.updateSubscription).toHaveBeenCalledWith(
+        testConfiguration, { email: 'test@example.com', subscribe: true }, ['list-1']);
     });
 
     it('should return 403 when email does not match token', async () => {
-      (jwt.authenticate as jest.Mock).mockReturnValue('token@example.com');
+      (jwt.authenticate as jest.Mock).mockReturnValue({ email: 'token@example.com' });
 
       await request(app)
         .put('/api/subscription')

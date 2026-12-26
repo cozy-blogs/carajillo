@@ -5,6 +5,7 @@ const mockLoopsClientInstance = {
   listMailingLists: jest.fn(),
   listContactProperties: jest.fn(),
   createContactProperty: jest.fn(),
+  testApiKey: jest.fn(),
   listTransactionalEmails: jest.fn(),
   sendTransactionalEmail: jest.fn(),
 };
@@ -16,7 +17,7 @@ jest.mock('loops', () => {
 });
 
 const mockLoopsConfig = {
-  loopsSo: { apiKey: 'test-api-key' },
+  loopsSo: { apiKey: 'test-api-key', optInProperty: 'xOptInStatus' },
   company: {
     name: 'Test Company',
     address: '123 Test St',
@@ -99,118 +100,147 @@ describe('loops', () => {
     });
   });
 
+  describe('custom opt-in property', () => {
+    const custom = new Loops({
+      ...mockLoopsConfig,
+      loopsSo: { apiKey: 'test-api-key', optInProperty: 'newsletterOptIn' },
+    });
+
+    it('should be used to read and write the status', async () => {
+      mockLoopsClientInstance.findContact.mockResolvedValue([
+        { id: '1', email: 'a@example.com', newsletterOptIn: 'accepted', xOptInStatus: 'rejected', optInStatus: null },
+      ]);
+      expect((await custom.findContact('a@example.com'))?.optInStatus).toBe('accepted');
+
+      await custom.subscribeContact({ email: 'a@example.com', subscribed: true, mailingLists: {} }, {});
+      expect(mockLoopsClientInstance.updateContact).toHaveBeenCalledWith(
+        expect.objectContaining({ properties: { subscribed: true, newsletterOptIn: 'accepted' } }));
+    });
+
+    it('should be created on initialization', async () => {
+      mockLoopsClientInstance.listContactProperties.mockResolvedValue([]);
+      await custom.initialize();
+      expect(mockLoopsClientInstance.createContactProperty).toHaveBeenCalledWith('newsletterOptIn', 'string');
+      expect(mockLoopsClientInstance.createContactProperty).not.toHaveBeenCalledWith('xOptInStatus', 'string');
+    });
+  });
+
   describe('upsertContact', () => {
-    it('should create new contact when not found', async () => {
+    it('should create new contact without mailing lists', async () => {
       mockLoopsClientInstance.findContact.mockResolvedValue([]);
-      mockLoopsClientInstance.listMailingLists.mockResolvedValue([
-        { id: 'list-1', name: 'Newsletter', isPublic: true },
-      ] as any);
-      mockLoopsClientInstance.createContact.mockResolvedValue({
-        id: 'new-contact-123',
-      } as any);
+      mockLoopsClientInstance.createContact.mockResolvedValue({ id: 'new-contact-123' });
 
-      const result = await loops.upsertContact(
-        'new@example.com',
-        { firstName: 'John' },
-        ['list-1']
-      );
-
-      expect(result.email).toBe('new@example.com');
-      expect(result.optInStatus).toBe('pending');
-      expect(result.subscribed).toBe(false);
-      expect(mockLoopsClientInstance.createContact).toHaveBeenCalledWith({
-        email: 'new@example.com',
-        properties: {
-          subscribed: false,
-          xOptInStatus: 'pending',
-          firstName: 'John',
-        },
-        mailingLists: { 'list-1': true },
-      });
-    });
-
-    it('should use all public mailing lists when none specified', async () => {
-      mockLoopsClientInstance.findContact.mockResolvedValue([]);
-      mockLoopsClientInstance.listMailingLists.mockResolvedValue([
-        { id: 'list-1', name: 'Newsletter', isPublic: true },
-        { id: 'list-2', name: 'Updates', isPublic: true },
-      ] as any);
-      mockLoopsClientInstance.createContact.mockResolvedValue({
-        id: 'new-contact-123',
-      } as any);
-
-      const result = await loops.upsertContact('new@example.com', {});
-
-      expect(mockLoopsClientInstance.createContact).toHaveBeenCalledWith(
-        expect.objectContaining({
-          mailingLists: { 'list-1': true, 'list-2': true },
-        })
-      );
-    });
-
-    it('should return existing contact when found', async () => {
-      const mockContact = {
-        id: 'contact-123',
-        email: 'existing@example.com',
-        subscribed: true,
-        mailingLists: { 'list-1': true },
-        optInStatus: 'accepted',
-        xOptInStatus: 'accepted',
-      };
-
-      mockLoopsClientInstance.findContact.mockResolvedValue([mockContact] as any);
-
-      const result = await loops.upsertContact('existing@example.com', {
-        firstName: 'Jane',
-      });
+      const result = await loops.upsertContact('new@example.com', { firstName: 'John' });
 
       expect(result).toEqual({
-        ...mockContact,
-        optInStatus: 'accepted',
+        id: 'new-contact-123',
+        email: 'new@example.com',
+        firstName: 'John',
+        mailingLists: {},
+        subscribed: false,
+        optInStatus: 'pending',
       });
+      expect(mockLoopsClientInstance.createContact).toHaveBeenCalledWith({
+        email: 'new@example.com',
+        properties: { firstName: 'John', subscribed: false, xOptInStatus: 'pending' },
+      });
+    });
+
+    it('should not let form fields override the subscription status', async () => {
+      mockLoopsClientInstance.findContact.mockResolvedValue([]);
+      mockLoopsClientInstance.createContact.mockResolvedValue({ id: 'new-contact-123' });
+
+      await loops.upsertContact('new@example.com', { subscribed: 'true', xOptInStatus: 'accepted' });
+
+      expect(mockLoopsClientInstance.createContact).toHaveBeenCalledWith({
+        email: 'new@example.com',
+        properties: { subscribed: false, xOptInStatus: 'pending' },
+      });
+    });
+
+    it('should return existing contact unchanged', async () => {
+      const mockContact = {
+        id: 'contact-123', email: 'existing@example.com', subscribed: true,
+        mailingLists: { 'list-1': true }, optInStatus: 'accepted', xOptInStatus: 'accepted',
+      };
+      mockLoopsClientInstance.findContact.mockResolvedValue([mockContact]);
+
+      expect(await loops.upsertContact('existing@example.com', { firstName: 'Jane' })).toEqual(mockContact);
       expect(mockLoopsClientInstance.createContact).not.toHaveBeenCalled();
+      expect(mockLoopsClientInstance.updateContact).not.toHaveBeenCalled();
     });
   });
 
   describe('subscribeContact', () => {
-    it('should update contact to subscribed with accepted optInStatus', async () => {
-      await loops.subscribeContact('test@example.com', { 'list-1': true });
+    it('should change only the given lists of a subscribed contact', async () => {
+      await loops.subscribeContact(
+        { email: 'test@example.com', subscribed: true, mailingLists: { other: true } }, { 'list-1': true });
 
       expect(mockLoopsClientInstance.updateContact).toHaveBeenCalledWith({
         email: 'test@example.com',
-        properties: {
-          subscribed: true,
-          xOptInStatus: 'accepted',
-        },
+        properties: { subscribed: true, xOptInStatus: 'accepted' },
         mailingLists: { 'list-1': true },
       });
     });
 
-    it('should update contact without mailing lists when not provided', async () => {
-      await loops.subscribeContact('test@example.com');
+    it('should not restart other lists of an unsubscribed contact', async () => {
+      await loops.subscribeContact(
+        { email: 'test@example.com', subscribed: false, mailingLists: { other: true, 'list-1': true } }, { 'list-1': true });
 
       expect(mockLoopsClientInstance.updateContact).toHaveBeenCalledWith({
         email: 'test@example.com',
-        properties: {
-          subscribed: true,
-          xOptInStatus: 'accepted',
-        },
-        mailingLists: undefined,
+        properties: { subscribed: true, xOptInStatus: 'accepted' },
+        mailingLists: { other: false, 'list-1': true },
       });
     });
   });
 
-  describe('unsubscribeContact', () => {
-    it('should update contact to unsubscribed with rejected optInStatus', async () => {
-      await loops.unsubscribeContact('test@example.com');
-
+  describe('unsubscribing', () => {
+    it('leaveMailingLists should not touch contact properties', async () => {
+      await loops.leaveMailingLists('test@example.com', ['list-1', 'list-2']);
       expect(mockLoopsClientInstance.updateContact).toHaveBeenCalledWith({
-        email: 'test@example.com',
-        properties: {
-          subscribed: false,
-          xOptInStatus: 'rejected',
-        },
+        email: 'test@example.com', mailingLists: { 'list-1': false, 'list-2': false },
       });
+    });
+
+    it('unsubscribeFromAccount should keep the opt-in status', async () => {
+      await loops.unsubscribeFromAccount('test@example.com');
+      expect(mockLoopsClientInstance.updateContact).toHaveBeenCalledWith({
+        email: 'test@example.com', properties: { subscribed: false },
+      });
+    });
+  });
+
+  describe('configured mailing lists', () => {
+    const withLists = (mailingLists: string[]) => new Loops({
+      ...mockLoopsConfig,
+      loopsSo: { ...mockLoopsConfig.loopsSo, mailingLists },
+    });
+    const publicList = { id: 'public', name: 'Public', isPublic: true };
+    const privateList = { id: 'private', name: 'Private', isPublic: false };
+
+    beforeEach(() => {
+      mockLoopsClientInstance.listMailingLists.mockResolvedValue([publicList, privateList]);
+    });
+
+    it('should replace the public lists', async () => {
+      expect(await withLists(['private']).getMailingLists()).toEqual([privateList]);
+    });
+
+    it('should not be mistaken for an account without lists when they do not exist', async () => {
+      await expect(withLists(['typo']).getMailingLists()).rejects.toThrow('LOOPS_MAILING_LISTS');
+    });
+
+    it('should be verified on deployment', async () => {
+      mockLoopsClientInstance.listTransactionalEmails.mockResolvedValue({
+        data: [
+          { id: '1', name: 'Opt-in #EN', dataVariables: ['xOptInUrl'] },
+          { id: '2', name: 'Refresh #EN', dataVariables: ['xTokenRefreshUrl'] },
+        ],
+        pagination: { nextCursor: null, nextPage: null },
+      });
+      await expect(withLists(['public', 'typo']).verifyConfiguration()).rejects.toThrow('do not exist: typo');
+      await expect(withLists(['public']).verifyConfiguration()).resolves.toBeUndefined();
     });
   });
 
@@ -318,7 +348,7 @@ describe('loops', () => {
 
     it('should use company data from passed configuration', async () => {
       const customConfig = {
-        loopsSo: { apiKey: 'other-key' },
+        loopsSo: { apiKey: 'other-key', optInProperty: 'xOptInStatus' },
         company: {
           name: 'Other Company',
           address: '456 Other St',

@@ -17,7 +17,7 @@ export interface Contact {
   mailingLists: MailingLists;
   /**
    * The contact's double opt-in status.
-   * Custom `xOptInStatus` property.
+   * Custom property, `xOptInStatus` by default.
    * @see README.md for details
    * @see https://loops.so/docs/contacts/double-opt-in
    */
@@ -32,7 +32,7 @@ export interface Contact {
   language?: string;
 }
 
-type MailingLists = Record<string, boolean>;
+export type MailingLists = Record<string, boolean>;
 export type ContactProperties = Record<string, string | number | boolean | null>;
 type DoubleOptInStatus = "pending" | "accepted" | "rejected" | null;
 
@@ -42,11 +42,15 @@ type DoubleOptInStatus = "pending" | "accepted" | "rejected" | null;
 export class Loops {
   private readonly client: LoopsClient;
   private readonly company: LoopsConfiguration["company"];
+  private readonly optInProperty: string;
+  private readonly managedMailingLists?: string[];
   private readonly fetchTransactionalEmails: () => Promise<TransactionalEmailResource[]>;
 
   constructor(config: LoopsConfiguration) {
     this.client = new LoopsClient(config.loopsSo.apiKey);
     this.company = config.company;
+    this.optInProperty = config.loopsSo.optInProperty;
+    this.managedMailingLists = config.loopsSo.mailingLists;
     this.fetchTransactionalEmails = unpaginate(
       this.client.listTransactionalEmails.bind(this.client)
     );
@@ -57,7 +61,7 @@ export class Loops {
    *
    * @details Creates the following properties:
    * - language - the contact's preferred language ISO 639-1 code (e.g. "en", "pl")
-   * - xOptInStatus - the contact's double opt-in status ("pending", "accepted", "rejected", or null)
+   * - xOptInStatus (name is configurable) - the contact's double opt-in status ("pending", "accepted", "rejected", or null)
    *
    * @see README.md for details
    * @see https://loops.so/docs/contacts/properties
@@ -82,7 +86,7 @@ export class Loops {
     };
 
     await upsertProperty("language", "string");
-    await upsertProperty("xOptInStatus", "string");
+    await upsertProperty(this.optInProperty, "string");
 
     console.info("loops initialized successfully");
   }
@@ -93,7 +97,7 @@ export class Loops {
     const transactionalEmails = await this.fetchTransactionalEmails();
     let doubleOptInEmails = 0;
     let tokenRefreshEmails = 0;
-    let errors = [];
+    let errors: string[] = [];
     for (const email of transactionalEmails) {
       console.log(`Transactional email ${JSON.stringify(email.name)} has data variables: ${JSON.stringify(email.dataVariables)}`);
       if (email.dataVariables.includes("xOptInUrl")) {
@@ -116,6 +120,14 @@ export class Loops {
       }
     }
 
+    if (this.managedMailingLists !== undefined) {
+      const existing = new Set((await this.client.listMailingLists()).map((list) => list.id));
+      const missing = this.managedMailingLists.filter((id) => !existing.has(id));
+      if (missing.length > 0) {
+        errors.push(`Mailing lists from LOOPS_MAILING_LISTS do not exist: ${missing.join(" ")}`);
+      }
+    }
+
     if (doubleOptInEmails === 0) {
       errors.push("No double opt-in email configured. Define transactional email with `xOptInUrl` data variable.");
     }
@@ -128,11 +140,21 @@ export class Loops {
   }
 
   /**
-   * Get publicly available mailing lists.
+   * Get mailing lists managed by Carajillo: the configured ones or all public lists.
    */
   async getMailingLists() {
     const allMailingLists = await this.client.listMailingLists();
-    return allMailingLists.filter((mailingList) => mailingList.isPublic);
+    const configured = this.managedMailingLists;
+    if (configured === undefined) {
+      return allMailingLists.filter((mailingList) => mailingList.isPublic);
+    }
+    const managed = allMailingLists.filter((mailingList) => configured.includes(mailingList.id));
+    if (managed.length === 0) {
+      // An empty result means an account without lists, where unsubscribing stops all emails.
+      // A wrong setting must not have that effect.
+      throw new Error("None of the mailing lists from LOOPS_MAILING_LISTS exists");
+    }
+    return managed;
   }
 
   /**
@@ -146,82 +168,88 @@ export class Loops {
     } else {
       const found = matchingContacts[0];
       console.log(`findContact: ${JSON.stringify(found)}`);
-      found.optInStatus = getDoubleOptInStatus(found);
+      found.optInStatus = getDoubleOptInStatus(found, this.optInProperty);
       return found;
     }
   }
 
   /**
-   * Create or update contact.
+   * Find contact or create a new one, not subscribed to anything until the email is confirmed.
    * @param email           Contact email address
    * @param properties      Extra contact properties (firstName, lastName, userGroup etc.)
-   * @param mailingListIds  Initial mailing list IDs (optional, defaults to all publicly available mailing lists)
    * @see https://loops.so/docs/api-reference/create-contact
    */
   async upsertContact(
     email: string,
-    properties: ContactProperties,
-    mailingListIds?: string[]
+    properties: ContactProperties
   ): Promise<Contact> {
     const contact = await this.findContact(email);
-    if (contact === null) {
-      if (mailingListIds === undefined || mailingListIds.length === 0) {
-        mailingListIds = await this.getMailingLists().then((lists) =>
-          lists.map((list) => list.id)
-        );
-      }
-      const mailingLists = Object.fromEntries(
-        mailingListIds!.map((listId) => [listId, true])
-      );
-      const createResponse = await this.client.createContact({
-        email,
-        properties: {
-          subscribed: false,
-          xOptInStatus: "pending",
-          ...properties,
-        },
-        mailingLists,
-      });
-      return {
-        id: createResponse.id,
-        email,
-        mailingLists,
-        subscribed: false,
-        optInStatus: "pending",
-        ...properties,
-      };
-    } else {
+    if (contact !== null) {
       return contact;
     }
+    const createResponse = await this.client.createContact({
+      email,
+      properties: {
+        // Properties come from an unconfirmed form, so they must not override the status.
+        ...properties,
+        subscribed: false,
+        [this.optInProperty]: "pending",
+      },
+    });
+    return {
+      ...properties,
+      id: createResponse.id,
+      email,
+      mailingLists: {},
+      subscribed: false,
+      optInStatus: "pending",
+    };
   }
 
   /**
-   * Mark contact as subscribed and set double opt-in status to accepted.
+   * Mark contact as subscribed, set double opt-in status to accepted and change the given mailing lists.
+   *
+   * A contact who was unsubscribed from the whole account received nothing from the lists they are still on.
+   * Setting `subscribed` would restart those lists, so the contact is taken off them.
    */
   async subscribeContact(
-    email: string,
-    mailingLists?: MailingLists
+    contact: Pick<Contact, "email" | "subscribed" | "mailingLists">,
+    mailingLists: MailingLists
   ): Promise<void> {
+    const stoppedLists = contact.subscribed
+      ? []
+      : Object.keys(contact.mailingLists).filter((id) => contact.mailingLists[id]);
     await this.client.updateContact({
-      email,
+      email: contact.email,
       properties: {
         subscribed: true,
-        xOptInStatus: "accepted",
+        [this.optInProperty]: "accepted",
       },
-      mailingLists,
+      mailingLists: {
+        ...Object.fromEntries(stoppedLists.map((id) => [id, false])),
+        ...mailingLists,
+      },
     });
   }
 
   /**
-   * Mark contact as unsubscribed and set double opt-in status to rejected.
+   * Take contact off the mailing lists. Other lists and `subscribed` stay as they are.
    */
-  async unsubscribeContact(email: string): Promise<void> {
+  async leaveMailingLists(email: string, mailingListIds: string[]): Promise<void> {
     await this.client.updateContact({
       email,
-      properties: {
-        subscribed: false,
-        xOptInStatus: "rejected",
-      },
+      mailingLists: Object.fromEntries(mailingListIds.map((id) => [id, false])),
+    });
+  }
+
+  /**
+   * Stop all campaigns and workflow emails in the whole Loops account.
+   * Only for accounts without mailing lists.
+   */
+  async unsubscribeFromAccount(email: string): Promise<void> {
+    await this.client.updateContact({
+      email,
+      properties: { subscribed: false },
     });
   }
 
@@ -308,9 +336,9 @@ export class Loops {
   }
 }
 
-function getDoubleOptInStatus(contact: LoopsContact): DoubleOptInStatus {
+function getDoubleOptInStatus(contact: LoopsContact, optInProperty: string): DoubleOptInStatus {
   const builtInStatus = contact.optInStatus;
-  const customStatus = contact.xOptInStatus as DoubleOptInStatus;
+  const customStatus = contact[optInProperty] as DoubleOptInStatus;
   const settledStates = new Set<DoubleOptInStatus>(["accepted", "rejected"]);
   if (settledStates.has(customStatus)) {
     return customStatus;

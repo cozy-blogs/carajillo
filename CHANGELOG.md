@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- subscriptions are managed through mailing lists, so a Loops account can be shared with other tools (#78);
+  see "Upgrading" in the README for a one-time cleanup of contacts
+- mailing lists are joined only after confirmation, also by existing contacts
+- unsubscribing leaves the managed lists and does not change `subscribed`
+- people who unsubscribed before can sign up again
+- new settings: `LOOPS_MAILING_LISTS` and `LOOPS_OPT_IN_PROPERTY`
+- forms can request only managed lists; a form that uses a private list needs `LOOPS_MAILING_LISTS`
 
 ## [v1.1.1] - 2026-02-25
 - publish using node 22
