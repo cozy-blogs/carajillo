@@ -14,7 +14,7 @@ import './company';
 import { apiRoot, tokenContext } from './context';
 import { initializeLocale } from './localize';
 import { SubscriptionChangeEvent } from './mailing-lists';
-import type { SubscriptionStatus, UpdateSubscriptionRequest } from '../backend/subscription';
+import type { SubscriptionStatus, UpdateSubscriptionRequest, UpdateSubscriptionResponse } from '../backend/subscription';
 import type { Company } from './company';
 import { validateResponse, TokenExpiredError } from './authentication';
 
@@ -23,7 +23,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { provide } from '@lit/context';
 import { Task } from '@lit/task';
-import { msg } from '@lit/localize';
+import { msg, str } from '@lit/localize';
 
 // other third-party
 import JSConfetti from 'js-confetti';
@@ -53,6 +53,13 @@ export class ControlPanel extends LitElement {
 
   @state()
   protected subscription?: SubscriptionStatus;
+
+  /** Mailing lists that the last update could not join. */
+  @state()
+  protected blockedMailingLists: string[] = [];
+
+  /** Mailing lists that the user left on this page, so we do not ask to confirm them again. */
+  private declinedMailingLists = new Set<string>();
 
   public async connectedCallback() {
     super.connectedCallback();
@@ -134,7 +141,8 @@ export class ControlPanel extends LitElement {
   protected render() {
     return this.fetchSubscriptionTask.render({
       pending: () => html`<md-circular-progress four-color indeterminate></md-circular-progress>`,
-      complete: ([company, subscription]) => {
+      complete: ([company]) => {
+        const subscription = this.subscription!;
         const updateStatus = this.updateSubscriptionTask.render({
           pending: () => html`<md-linear-progress indeterminate></md-linear-progress>`,
           complete: () => html``,
@@ -146,7 +154,8 @@ export class ControlPanel extends LitElement {
             <div class="update-status">
               ${updateStatus}
             </div>
-            ${this.renderSubscriptionStatus(company, subscription)}
+            ${this.renderBlockedMailingLists(subscription)}
+            ${this.renderSubscriptionStatus(subscription)}
             ${subscription.referer ? html`<md-filled-button @click=${this.close}>${msg('Go back')}<md-icon slot="icon">sentiment_satisfied</md-icon></md-filled-button>` : html``}
           </div>`;
       },
@@ -165,23 +174,37 @@ export class ControlPanel extends LitElement {
     });
   }
 
-  protected renderSubscriptionStatus(company: Company, subscription: SubscriptionStatus) {
-    const subscribed = subscription.optInStatus === 'accepted';
+  protected renderBlockedMailingLists(subscription: SubscriptionStatus) {
+    if (this.blockedMailingLists.length === 0) {
+      return html``;
+    }
+    const names = listNames(subscription, this.blockedMailingLists);
+    return html`<ca-status-message><md-icon slot="icon">block</md-icon>${msg(str`We cannot add you to: ${names}. You left it in the email preferences, so you can come back only there. Use the link at the bottom of any newsletter you received from us.`)}</ca-status-message>`;
+  }
 
-    if (subscribed) {
+  protected renderSubscriptionStatus(subscription: SubscriptionStatus) {
+    const requested = subscription.requestedMailingLists.filter((id) =>
+      !this.blockedMailingLists.includes(id) && !this.declinedMailingLists.has(id));
+    const requestedNames = listNames(subscription, requested);
+
+    if (subscription.subscribed) {
       return html`
+        ${requested.length > 0 ? html`
+          <ca-status-message><md-icon slot="icon">mark_email_unread</md-icon>${msg(str`Confirm that you want to subscribe to: ${requestedNames}`)}</ca-status-message>
+          <md-filled-button @click=${this.subscribe}>${msg('Subscribe')}<md-icon slot="icon">mark_email_read</md-icon></md-filled-button>` : html``}
         <ca-status-message><md-icon slot="icon">verified</md-icon>${msg('Your subscription has been confirmed.')}<br/>
           ${msg('You may now close this window or update your subscription.')}</ca-status-message>
         ${subscription.mailingLists?.length > 0
            ? html`<ca-mailing-lists
            .mailingLists=${subscription.mailingLists}
-           ?disabled=${!subscription.subscribed}
            @change=${this.onMailingListChange}></ca-mailing-lists>` : html``}
         <md-filled-tonal-button @click=${this.unsubscribe}>${msg('Unsubscribe')}<md-icon slot="icon">sentiment_dissatisfied</md-icon></md-filled-tonal-button>
       `;
     } else {
       return html`
-        <ca-status-message><md-icon slot="icon">unsubscribe</md-icon>${msg('You are unsubscribed from all mailing lists.')}</ca-status-message>
+        <ca-status-message><md-icon slot="icon">unsubscribe</md-icon>${requested.length > 0
+          ? msg(str`Confirm that you want to subscribe to: ${requestedNames}`)
+          : msg('You are unsubscribed from all mailing lists.')}</ca-status-message>
         <md-filled-button @click=${this.subscribe}>${msg('Subscribe')}<md-icon slot="icon">mark_email_read</md-icon></md-filled-button>`;
     }
   }
@@ -231,24 +254,28 @@ export class ControlPanel extends LitElement {
         throw new Error(msg('Failed to update subscription'));
       }
 
-      if (this.subscription.optInStatus === 'pending' && update.subscribe) {
+      const wasPending = this.subscription.optInStatus === 'pending';
+      const {blockedMailingLists, ...subscription} = await response.json() as UpdateSubscriptionResponse;
+      const left = update.subscribe
+        ? Object.entries(update.mailingLists ?? {}).filter(([, subscribed]) => !subscribed).map(([id]) => id)
+        : subscription.mailingLists.map((list) => list.id);
+      left.forEach((id) => this.declinedMailingLists.add(id));
+      this.subscription = subscription;
+      this.blockedMailingLists = blockedMailingLists;
+
+      if (wasPending && subscription.subscribed) {
         this.confetti.addConfetti({
           emojis: ['🎉', '🎊', '🦄', '🎁', '✉️']
         });
       }
-
-      this.subscription.subscribed = update.subscribe;
-      this.subscription.optInStatus = update.subscribe ? 'accepted' : 'rejected';
-      if (update.mailingLists !== undefined) {
-        Object.entries(update.mailingLists).forEach(([listId, subscribed]) => {
-          this.subscription!.mailingLists.find((list) => list.id === listId)!.subscribed = subscribed;
-        });
-      }
-      this.requestUpdate();
     },
     autoRun: false,
   });
 
+  /**
+   * Only the first confirmation is automatic. The link stays valid after it is used,
+   * so later it must not undo an unsubscription when the page is opened again.
+   */
   private handleAutosubscribe() {
     console.info('handleAutosubscribe', window.document.visibilityState, this.autosubscribe, this.subscription?.optInStatus);
     if (window.document.visibilityState === 'visible' && this.autosubscribe && this.subscription?.optInStatus === 'pending') {
@@ -259,6 +286,10 @@ export class ControlPanel extends LitElement {
     }
   }
 
+}
+
+function listNames(subscription: SubscriptionStatus, ids: string[]): string {
+  return subscription.mailingLists.filter((list) => ids.includes(list.id)).map((list) => list.name).join(', ');
 }
 
 @customElement('ca-status-message')

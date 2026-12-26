@@ -26,6 +26,9 @@ const DEFAULT_CONFIGURATION = {
     threshold: 0.5,
     branding: 'disclaimer' as CaptchaBranding,
   },
+  loopsSo: {
+    optInProperty: 'xOptInStatus',
+  },
 };
 
 export const configuration: Configuration = loadConfiguration();
@@ -110,6 +113,18 @@ export interface LoopsSoConfiguration {
    * @see https://app.loops.so/settings?page=api
    */
   apiKey: string;
+
+  /** @brief Name of the custom contact property with the double opt-in status.
+   * @details (env:LOOPS_OPT_IN_PROPERTY) default: 'xOptInStatus'
+   */
+  optInProperty: string;
+
+  /** @brief IDs of the mailing lists managed by Carajillo.
+   * @details Other lists are never changed on behalf of the user, except when a confirmation
+   * re-subscribes a contact who was unsubscribed from the whole account.
+   * (env:LOOPS_MAILING_LISTS space or comma separated list) default: undefined (all public lists)
+   */
+  mailingLists?: string[];
 }
 
 export function loadConfiguration(env: NodeJS.ProcessEnv = process.env): Configuration {
@@ -318,7 +333,14 @@ function loadLoopsSoEnv(env: NodeJS.ProcessEnv = process.env): LoopsSoConfigurat
   }
   return {
     apiKey: env.LOOPS_SO_SECRET,
+    optInProperty: env.LOOPS_OPT_IN_PROPERTY?.trim() || DEFAULT_CONFIGURATION.loopsSo.optInProperty,
+    mailingLists: parseMailingLists(env.LOOPS_MAILING_LISTS),
   };
+}
+
+function parseMailingLists(value?: string): string[] | undefined {
+  const ids = (value ?? '').split(/[\s,]+/).filter(id => id);
+  return ids.length > 0 ? ids : undefined;
 }
 
 export function generateEnvFile(config: Configuration): string {
@@ -378,5 +400,9 @@ ${captchaProviderSpecific}
 # Loops.so API key
 # https://app.loops.so/settings?page=api
 LOOPS_SO_SECRET=${config.loopsSo.apiKey}
+# Contact property with the double opt-in status
+LOOPS_OPT_IN_PROPERTY=${config.loopsSo.optInProperty}
+# IDs of mailing lists managed by Carajillo (empty: all public lists)
+LOOPS_MAILING_LISTS=${config.loopsSo.mailingLists?.join(' ') ?? ''}
 `;
 }

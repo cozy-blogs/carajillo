@@ -102,6 +102,14 @@
   <source>Fresh token has been sent to your email.</source>
   <target>Nowy token został wysłany na skrzynkę e-mail.</target>
 </trans-unit>
+<trans-unit id="s2835c88a331d98c1">
+  <source>We cannot add you to: <x id="0" equiv-text="${names}"/>. You left it in the email preferences, so you can come back only there. Use the link at the bottom of any newsletter you received from us.</source>
+  <target>Nie możemy dodać Cię do: <x id="0" equiv-text="${names}"/>. Wypisano Cię w ustawieniach wiadomości e-mail i tylko tam możesz zapisać się ponownie. Użyj linku na dole dowolnego newslettera od nas.</target>
+</trans-unit>
+<trans-unit id="sccd57b1c5c761683">
+  <source>Confirm that you want to subscribe to: <x id="0" equiv-text="${requestedNames}"/></source>
+  <target>Potwierdź, że chcesz zapisać się na: <x id="0" equiv-text="${requestedNames}"/></target>
+</trans-unit>
 </body>
 </file>
 </xliff>

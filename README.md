@@ -60,6 +60,58 @@ Use the following data variables:
 The token in double opt-in email has limited acceptance time.
 Create transactional email(s) to send when token expires with `xTokenRefreshUrl` variable.
 
+The confirmation link carries the requested mailing lists, and the contact joins them only when the link is confirmed.
+The first confirmation happens when the page opens.
+A contact who confirmed or refused before has to click a button on that page.
+The link stays valid after it is used, so opening it again must not undo an unsubscription.
+
+### Mailing lists
+
+Carajillo records subscriptions as membership of the mailing lists it manages:
+
+- Confirming adds the contact to the requested lists and sets `subscribed` to `true` and `xOptInStatus` to `accepted`.
+- Unsubscribing takes the contact off all managed lists.
+  `subscribed`, `xOptInStatus` and other lists do not change.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `LOOPS_MAILING_LISTS` | Space separated IDs of the managed lists. They can be private in Loops, but `/api/lists` and the control panel show them. | all public lists |
+| `LOOPS_OPT_IN_PROPERTY` | Name of the contact property with the double opt-in status. | `xOptInStatus` |
+
+A form can request only managed lists; other IDs are refused.
+
+When there are no lists to manage, Carajillo uses `subscribed` instead, and unsubscribing stops all campaigns and workflows in the account.
+This also happens in an account with only private lists, unless you set `LOOPS_MAILING_LISTS`.
+
+A person who leaves a list in the Loops preference center [cannot be added back by your team](https://loops.so/docs/contacts/mailing-lists).
+The control panel then says which list it is and that the person can come back only in the preference center.
+
+### Sharing a Loops account with other tools
+
+- **Send every campaign to a mailing list, never to the whole audience.**
+  A person who unsubscribed in Carajillo still has `subscribed: true`, so a campaign to the whole audience reaches them.
+- Give each tool its own lists.
+  If another tool uses public lists, set `LOOPS_MAILING_LISTS` to the lists that belong to Carajillo.
+- If another tool already uses `xOptInStatus`, set `LOOPS_OPT_IN_PROPERTY` to another name.
+  Existing statuses are not copied to the new property.
+- `subscribed: false` stops campaigns and workflows from every tool.
+  When a person in that state confirms a subscription, Carajillo sets `subscribed: true` and takes them off all lists they did not request, including lists of other tools.
+  Otherwise the emails they had stopped would start again.
+
+#### Upgrading from version 1.1 or older
+
+Older versions left contacts on their lists when they unsubscribed or did not confirm.
+Only `subscribed: false` protects them, and another tool can change it.
+Before you share the account, take these contacts off the managed lists once:
+
+- contacts with `subscribed` set to `false`,
+- contacts with `xOptInStatus` set to `pending` or `rejected`.
+
+Carajillo does not do this for you, and the Loops API cannot list contacts.
+Export the audience from Loops and [update each contact](https://loops.so/docs/api-reference/update-contact) with `mailingLists: {"<list id>": false}`.
+A confirmation link sent before the upgrade does not carry the requested lists.
+If it is opened after this cleanup, the contact joins all managed lists.
+
 ### Including form
 
 Create a form with class `carajillo`.
@@ -128,13 +180,13 @@ sequenceDiagram
     alt Contact does not exist
       carajillo ->>+ Loops: Find contact by email
       Loops -->>- carajillo: empty contact list
-      carajillo ->>+ Loops: 🆕 Create contact (email, language, captcha score...)
+      carajillo ->>+ Loops: 🆕 Create contact (subscribed=false, no mailing lists)
       Loops -->>- carajillo: New contact id
     else Contact exists
       carajillo ->>+ Loops: Find contact by email
-      Loops -->>- carajillo: contact id + optInStatus (one of: "pending", "accepted", "rejected" or null)
+      Loops -->>- carajillo: contact id + optInStatus + mailing lists
     end
-    carajillo ->>+ Loops: 📨 Send confirmation email<br/>transactionalId, JWT
+    carajillo ->>+ Loops: 📨 Send confirmation email<br/>transactionalId, JWT with requested mailing lists
     Loops ->> MailServer: 📨 Confirmation email
     activate MailServer
     Loops -->>- carajillo: email sent
@@ -148,7 +200,7 @@ sequenceDiagram
   deactivate MailServer
   activate UserAgent
   UserAgent ->>+ carajillo: Confirm subscription
-    carajillo ->>+ Loops: Update contact (subscribed=true)
+    carajillo ->>+ Loops: Update contact (subscribed=true, join requested mailing lists)
     Loops -->>- carajillo: Contact subscribed
   carajillo -->>- UserAgent: Show subscription status page<br/>along with token to change subscription
   UserAgent ->> User: 🐵
@@ -158,7 +210,7 @@ sequenceDiagram
     opt Change subscription settings
       User ->>+ UserAgent: That was a mistake!
       UserAgent ->>+ carajillo: Unsubscribe
-      carajillo ->>+ Loops: Update contact (subscribed=false)
+      carajillo ->>+ Loops: Update contact (leave managed mailing lists)
       Loops -->>- carajillo: Contact updated
       carajillo -->>- UserAgent: OK
       UserAgent -->>- User: That's fine
@@ -178,21 +230,23 @@ stateDiagram-v2
   classdef good fill:#030
   classdef bad fill:#300
   classdef ugly fill:#330
-  class Pending, Accepted, Rejected  stable
+  class Pending, Subscribed, Unsubscribed, Requested  stable
   class Subscribing, Error temporary
-  class Accepted good
+  class Subscribed good
   class Error bad
-  class Pending, Rejected ugly
+  class Pending, Unsubscribed, Requested ugly
   Fetching: Fetching subscription data
 
   [*] --> Fetching
   Fetching --> Pending: First click
   Pending --> Subscribing: Window visible or button clicked
-  Subscribing --> Accepted: 🥳 Confetti
-  Fetching --> Accepted: Previously accepted
-  Fetching --> Rejected: Previously rejected
-  Accepted --> Rejected: Unsubscribe
-  Rejected --> Accepted: Resubscribe
+  Subscribing --> Subscribed: 🥳 Confetti
+  Fetching --> Subscribed: On a managed mailing list
+  Fetching --> Unsubscribed: On no managed mailing list
+  Fetching --> Requested: Confirmed before, link has new mailing lists
+  Requested --> Subscribed: Button clicked
+  Subscribed --> Unsubscribed: Unsubscribe
+  Unsubscribed --> Subscribed: Resubscribe
   Fetching --> Error: Token expired
   Error --> [*]: Refresh token
 ```

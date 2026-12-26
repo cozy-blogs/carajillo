@@ -3,7 +3,7 @@ jest.mock('node-fetch', () => {
   return jest.fn();
 });
 
-import { subscribe, getSubscription, updateSubscription, SubscribeRequest } from '../subscription';
+import { subscribe, getSubscription, updateSubscription, refreshUserToken, SubscribeRequest } from '../subscription';
 import { HttpError } from '../error';
 import * as captcha from '../captcha';
 import { Loops } from '../loops';
@@ -15,7 +15,7 @@ jest.mock('../config');
 const mockConfig: Configuration = {
   company: { name: 'Test Company', address: '123 Test St', logo: 'https://example.com/logo.png' },
   server: { numberOfProxies: 1, corsOrigin: ['https://example.com'], jwtSecret: 'test-jwt-secret', jwtExpiration: 3600, environment: 'test' },
-  loopsSo: { apiKey: 'test-loops-api-key' },
+  loopsSo: { apiKey: 'test-loops-api-key', optInProperty: 'xOptInStatus' },
   captcha: {
     provider: 'recaptcha',
     siteKey: 'test-site-key',
@@ -30,14 +30,26 @@ const LoopsMock = {
   findContact: jest.fn(),
   getMailingLists: jest.fn(),
   subscribeContact: jest.fn(),
-  unsubscribeContact: jest.fn(),
+  leaveMailingLists: jest.fn(),
+  unsubscribeFromAccount: jest.fn(),
+  sendTokenRefreshMail: jest.fn(),
 };
 jest.mock('../loops', () => ({
   Loops: jest.fn().mockImplementation(() => LoopsMock),
 }));
 jest.mock('../jwt');
 
+const publicLists = [
+  { id: 'list-1', name: 'Newsletter', description: null, isPublic: true },
+  { id: 'list-2', name: 'Updates', description: null, isPublic: true },
+];
+
 describe('subscription', () => {
+
+  beforeEach(() => {
+    LoopsMock.findContact.mockReset();
+    LoopsMock.getMailingLists.mockResolvedValue(publicLists);
+  });
 
   afterEach(() => {
     jest.clearAllMocks();
@@ -106,24 +118,42 @@ describe('subscription', () => {
       expect(captcha.verifyCaptcha).toHaveBeenCalledWith(mockConfig.captcha, 'subscribe', 'captcha-token', '192.168.1.1');
     });
 
-    it('should throw HttpError when contact has rejected optInStatus', async () => {
+    it.each([
+      ['rejected', false, {}],
+      ['accepted', true, {}],
+      ['accepted', false, { 'list-1': true }],
+      ['pending', false, {}],
+      [null, true, { 'list-1': true }],
+    ])('should send confirmation with requested lists to %s contact (subscribed: %s)', async (optInStatus, subscribed, mailingLists) => {
+      (captcha.verifyCaptcha as jest.Mock).mockResolvedValue(true);
+      LoopsMock.upsertContact.mockResolvedValue({ id: '1', email: 'test@example.com', subscribed, optInStatus, mailingLists });
+
+      await subscribe(mockConfig, createMockRequest());
+
+      expect(jwt.createToken).toHaveBeenCalledWith(
+        mockConfig.server, { email: 'test@example.com', mailingLists: ['list-1'] }, new URL('https://example.com'));
+      expect(LoopsMock.sendConfirmationMail).toHaveBeenCalled();
+      expect(LoopsMock.subscribeContact).not.toHaveBeenCalled();
+    });
+
+    it.each([[undefined], [[]]])('should request all managed lists when the form has %j', async (mailingLists) => {
       (captcha.verifyCaptcha as jest.Mock).mockResolvedValue(true);
       LoopsMock.upsertContact.mockResolvedValue({
-        id: 'contact-123',
-        email: 'test@example.com',
-        subscribed: false,
-        optInStatus: 'rejected',
-        mailingLists: {},
+        id: '1', email: 'test@example.com', subscribed: true, optInStatus: 'accepted', mailingLists: { 'list-1': true },
       });
 
-      const mockReq = createMockRequest();
-      await expect(subscribe(mockConfig, mockReq)).rejects.toThrow(HttpError);
-      try {
-        await subscribe(mockConfig, mockReq);
-      } catch (error) {
-        expect(error).toBeInstanceOf(HttpError);
-        expect((error as HttpError).statusCode).toBe(429);
-      }
+      await subscribe(mockConfig, createMockRequest({ ...mockRequestBody, mailingLists }));
+
+      expect(jwt.createToken).toHaveBeenCalledWith(
+        mockConfig.server, { email: 'test@example.com', mailingLists: ['list-1', 'list-2'] }, expect.any(URL));
+    });
+
+    it('should refuse lists that are not managed, before creating the contact', async () => {
+      (captcha.verifyCaptcha as jest.Mock).mockResolvedValue(true);
+
+      await expect(subscribe(mockConfig, createMockRequest({ ...mockRequestBody, mailingLists: ['other-tool'] })))
+        .rejects.toMatchObject({ statusCode: 400 });
+      expect(LoopsMock.upsertContact).not.toHaveBeenCalled();
     });
 
     it('should not send email when contact is already subscribed to all requested lists', async () => {
@@ -168,84 +198,140 @@ describe('subscription', () => {
   });
 
   describe('getSubscription', () => {
-    it('should return subscription status for existing contact', async () => {
-      const mockContact = {
-        id: 'contact-123',
-        email: 'test@example.com',
-        subscribed: true,
-        optInStatus: 'accepted',
-        mailingLists: { 'list-1': true },
-        referer: 'https://example.com/page',
-      };
+    const contact = { id: '1', email: 'test@example.com', subscribed: true, optInStatus: 'accepted', mailingLists: { 'list-1': true } };
 
-      LoopsMock.findContact.mockResolvedValue(mockContact);
-      LoopsMock.getMailingLists.mockResolvedValue([
-        { id: 'list-1', name: 'Newsletter', description: 'Main newsletter', isPublic: true },
-        { id: 'list-2', name: 'Updates', description: 'Updates', isPublic: true },
-      ]);
+    it('should return list membership and requested lists still to confirm', async () => {
+      LoopsMock.findContact.mockResolvedValue({ ...contact, referer: 'https://example.com/page' });
 
-      const result = await getSubscription(mockConfig, 'test@example.com');
-
-      expect(result).toEqual({
+      expect(await getSubscription(mockConfig, { email: contact.email, mailingLists: ['list-1', 'list-2'] })).toEqual({
         success: true,
         email: 'test@example.com',
         subscribed: true,
         optInStatus: 'accepted',
         mailingLists: [
-          { id: 'list-1', name: 'Newsletter', description: 'Main newsletter', isPublic: true, subscribed: true },
-          { id: 'list-2', name: 'Updates', description: 'Updates', isPublic: true, subscribed: false },
+          { ...publicLists[0], subscribed: true },
+          { ...publicLists[1], subscribed: false },
         ],
+        requestedMailingLists: ['list-2'],
         referer: 'https://example.com/page',
       });
     });
 
-    it('should throw HttpError when contact is not found', async () => {
-      LoopsMock.findContact.mockResolvedValue(null);
+    it.each([
+      ['only on a list of another tool', { mailingLists: { other: true } }],
+      ['unsubscribed from the whole account', { subscribed: false }],
+    ])('should not report accepted contact as subscribed when %s', async (_, override) => {
+      LoopsMock.findContact.mockResolvedValue({ ...contact, ...override });
+      expect((await getSubscription(mockConfig, { email: contact.email })).subscribed).toBe(false);
+    });
 
-      await expect(getSubscription(mockConfig, 'nonexistent@example.com')).rejects.toThrow(HttpError);
-      try {
-        await getSubscription(mockConfig, 'nonexistent@example.com');
-      } catch (error) {
-        expect(error).toBeInstanceOf(HttpError);
-        expect((error as HttpError).statusCode).toBe(404);
-        expect((error as HttpError).message).toBe('Contact not found');
-      }
+    it('should use the subscribed property in an account without lists', async () => {
+      LoopsMock.getMailingLists.mockResolvedValue([]);
+      LoopsMock.findContact.mockResolvedValue({ ...contact, mailingLists: {} });
+      expect((await getSubscription(mockConfig, { email: contact.email })).subscribed).toBe(true);
+    });
+
+    it('should throw 404 when contact is not found', async () => {
+      LoopsMock.findContact.mockResolvedValue(null);
+      await expect(getSubscription(mockConfig, { email: 'nonexistent@example.com' }))
+        .rejects.toMatchObject({ statusCode: 404, message: 'Contact not found' });
     });
   });
 
   describe('updateSubscription', () => {
-    it('should subscribe contact when subscribe is true', async () => {
-      LoopsMock.subscribeContact.mockResolvedValue(undefined);
+    const email = 'test@example.com';
+    const before = { id: '1', email, subscribed: true, optInStatus: 'accepted', mailingLists: {} as Record<string, boolean> };
+    const mockContact = (contact: object, after: object = contact) => {
+      LoopsMock.findContact.mockResolvedValueOnce(contact).mockResolvedValueOnce(after);
+    };
 
-      const result = await updateSubscription(mockConfig, {
-        email: 'test@example.com',
-        subscribe: true,
-        mailingLists: { 'list-1': true },
-      });
+    it('should join the lists from the token on confirmation', async () => {
+      mockContact(before, { ...before, mailingLists: { 'list-2': true } });
 
-      expect(result).toEqual({
-        success: true,
-        email: 'test@example.com',
-        subscribed: true,
-      });
-      expect(LoopsMock.subscribeContact).toHaveBeenCalledWith('test@example.com', { 'list-1': true });
+      const result = await updateSubscription(mockConfig, { email, subscribe: true }, ['list-2']);
+
+      expect(LoopsMock.subscribeContact).toHaveBeenCalledWith(before, { 'list-2': true });
+      expect(result).toMatchObject({ subscribed: true, requestedMailingLists: [], blockedMailingLists: [] });
     });
 
-    it('should unsubscribe contact when subscribe is false', async () => {
-      LoopsMock.unsubscribeContact.mockResolvedValue(undefined);
+    it('should report lists that Loops did not let the contact join', async () => {
+      mockContact(before);
+      const result = await updateSubscription(mockConfig, { email, subscribe: true }, ['list-1']);
+      expect(result).toMatchObject({ subscribed: false, blockedMailingLists: ['list-1'] });
+    });
 
-      const result = await updateSubscription(mockConfig, {
-        email: 'test@example.com',
-        subscribe: false,
-      });
+    it.each([
+      ['lists added on sign-up', { 'list-1': true, other: true }, { 'list-1': true }],
+      ['all managed lists when there are none', { other: true }, { 'list-1': true, 'list-2': true }],
+    ])('should confirm an old token with %s', async (_, mailingLists, expected) => {
+      mockContact({ ...before, mailingLists });
+      await updateSubscription(mockConfig, { email, subscribe: true });
+      expect(LoopsMock.subscribeContact).toHaveBeenCalledWith(expect.anything(), expected);
+    });
 
-      expect(result).toEqual({
-        success: true,
-        email: 'test@example.com',
-        subscribed: false,
-      });
-      expect(LoopsMock.unsubscribeContact).toHaveBeenCalledWith('test@example.com');
+    it('should not join other lists when the requested ones are gone', async () => {
+      mockContact(before);
+      await expect(updateSubscription(mockConfig, { email, subscribe: true }, ['deleted']))
+        .rejects.toMatchObject({ statusCode: 400 });
+      expect(LoopsMock.subscribeContact).not.toHaveBeenCalled();
+    });
+
+    it('should change a single list without joining the requested ones', async () => {
+      mockContact(before);
+      await updateSubscription(mockConfig, { email, subscribe: true, mailingLists: { 'list-1': true } }, ['list-2']);
+      expect(LoopsMock.subscribeContact).toHaveBeenCalledWith(before, { 'list-1': true });
+    });
+
+    it('should not set subscribed when only leaving a list', async () => {
+      mockContact(before);
+      await updateSubscription(mockConfig, { email, subscribe: true, mailingLists: { 'list-1': false } });
+      expect(LoopsMock.leaveMailingLists).toHaveBeenCalledWith(email, ['list-1']);
+      expect(LoopsMock.subscribeContact).not.toHaveBeenCalled();
+    });
+
+    it('should refuse to change a list that is not managed', async () => {
+      mockContact(before);
+      await expect(updateSubscription(mockConfig, { email, subscribe: true, mailingLists: { other: true } }))
+        .rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    it('should only leave managed lists when unsubscribing', async () => {
+      mockContact({ ...before, mailingLists: { 'list-1': true, other: true } }, { ...before, mailingLists: { other: true } });
+
+      const result = await updateSubscription(mockConfig, { email, subscribe: false });
+
+      expect(LoopsMock.leaveMailingLists).toHaveBeenCalledWith(email, ['list-1', 'list-2']);
+      expect(LoopsMock.unsubscribeFromAccount).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ subscribed: false, optInStatus: 'accepted' });
+    });
+
+    it('should use the subscribed property in an account without lists', async () => {
+      LoopsMock.getMailingLists.mockResolvedValue([]);
+      mockContact(before, { ...before, subscribed: false });
+      expect((await updateSubscription(mockConfig, { email, subscribe: false })).subscribed).toBe(false);
+      expect(LoopsMock.unsubscribeFromAccount).toHaveBeenCalledWith(email);
+
+      mockContact({ ...before, subscribed: false }, before);
+      expect((await updateSubscription(mockConfig, { email, subscribe: true })).subscribed).toBe(true);
+      expect(LoopsMock.subscribeContact).toHaveBeenCalledWith(expect.anything(), {});
+    });
+
+    it('should not create a missing contact', async () => {
+      LoopsMock.findContact.mockResolvedValueOnce(null);
+      await expect(updateSubscription(mockConfig, { email, subscribe: false })).rejects.toMatchObject({ statusCode: 404 });
+      expect(LoopsMock.leaveMailingLists).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refreshUserToken', () => {
+    it('should keep the requested lists', async () => {
+      const identity = { email: 'test@example.com', mailingLists: ['list-1'] };
+      (jwt.authenticate as jest.Mock).mockReturnValue(identity);
+      LoopsMock.findContact.mockResolvedValue({ id: '1', email: identity.email });
+
+      await refreshUserToken(mockConfig, { body: {}, protocol: 'https', hostname: 'example.com' } as any);
+
+      expect(jwt.createToken).toHaveBeenCalledWith(mockConfig.server, identity, expect.any(URL));
     });
   });
 });
-

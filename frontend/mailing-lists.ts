@@ -8,6 +8,7 @@ import type { MdSwitch } from '@material/web/switch/switch';
 
 // lit
 import { LitElement, html, css } from 'lit';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { customElement, property } from 'lit/decorators.js';
 import { msg } from '@lit/localize';
@@ -34,7 +35,7 @@ export class MailingLists extends LitElement {
           (list) => list.id,
           (list, index) => html`
             <ca-list-subscription .mailingListId=${list.id} .name=${list.name} .description=${list.description}
-              ?subscribed=${list.subscribed} ?disabled=${this.disabled}>
+              .subscribed=${live(list.subscribed)} ?disabled=${this.disabled}>
             </ca-list-subscription>`
         )}
       </md-list>`;

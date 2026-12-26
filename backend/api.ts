@@ -109,21 +109,21 @@ router.post("/subscription", subscribeRateLimiter, async (req, res) => {
   res.json(response);
 });
 router.get("/subscription", authenticateRateLimiter, async (req, res) => {
-  const email = authenticate(config.server, req);
-  const response = await getSubscription(config, email);
+  const identity = authenticate(config.server, req);
+  const response = await getSubscription(config, identity);
   res.json(response);
 });
 router.put("/subscription", authenticateRateLimiter, async (req, res) => {
-  const email = authenticate(config.server, req);
+  const identity = authenticate(config.server, req);
   const request = req.body as UpdateSubscriptionRequest;
-  if (request.email !== email) {
+  if (request.email !== identity.email) {
     throw new HttpError({
       statusCode: 403,
       message: "Forbidden",
       details: "Email address from request does not match JWT."
     });
   }
-  const response = await updateSubscription(config, request);
+  const response = await updateSubscription(config, request, identity.mailingLists);
   res.json(response);
 });
 router.post("/user/refresh", authenticateRateLimiter, async (req, res) => {
