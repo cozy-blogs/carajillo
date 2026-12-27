@@ -62,7 +62,8 @@ Create transactional email(s) to send when token expires with `xTokenRefreshUrl`
 
 The confirmation link carries the requested mailing lists, and the contact joins them only when the link is confirmed.
 The first confirmation happens when the page opens.
-Everyone else has to click a button on that page: a contact who confirmed or refused before, and one without an opt-in status, for example created by another tool.
+This includes a contact without an opt-in status, for example created by another tool, when the link has mailing lists they do not receive yet.
+A contact who confirmed or refused before has to click a button on that page.
 The link stays valid after it is used, so opening it again must not undo an unsubscription.
 
 ### Mailing lists
@@ -275,7 +276,7 @@ stateDiagram-v2
   Fetching: Fetching subscription data
 
   [*] --> Fetching
-  Fetching --> Pending: First click
+  Fetching --> Pending: First click, status pending or empty
   Pending --> Subscribing: Window visible or button clicked
   Subscribing --> Subscribed: 🥳 Confetti
   Fetching --> Subscribed: On a managed mailing list
