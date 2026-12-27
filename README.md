@@ -62,7 +62,7 @@ Create transactional email(s) to send when token expires with `xTokenRefreshUrl`
 
 The confirmation link carries the requested mailing lists, and the contact joins them only when the link is confirmed.
 The first confirmation happens when the page opens.
-A contact who confirmed or refused before has to click a button on that page.
+Everyone else has to click a button on that page: a contact who confirmed or refused before, and one without an opt-in status, for example created by another tool.
 The link stays valid after it is used, so opening it again must not undo an unsubscription.
 
 ### Mailing lists
@@ -85,6 +85,43 @@ This also happens in an account with only private lists, unless you set `LOOPS_M
 
 A person who leaves a list in the Loops preference center [cannot be added back by your team](https://loops.so/docs/contacts/mailing-lists).
 The control panel then says which list it is and that the person can come back only in the preference center.
+
+### Who receives an email
+
+Loops and Carajillo keep four values for a contact, and each answers a different question:
+
+| Value | Question | Scope | Written by |
+| --- | --- | --- | --- |
+| [Mailing list membership](https://loops.so/docs/contacts/mailing-lists) | Does the person want this newsletter? | one list | Carajillo (managed lists), other tools, the Loops preference center |
+| [`subscribed`](https://loops.so/docs/contacts/properties) | May Loops send this person any campaign or workflow email? | whole account | Loops, Carajillo on confirmation, other tools |
+| [`optInStatus`](https://loops.so/docs/contacts/double-opt-in) | Did the person confirm the address through the double opt-in built into Loops? | whole account | Loops, only for contacts created by a Loops form; the API cannot change it |
+| `xOptInStatus` | Did the person confirm the address through Carajillo? | whole account | Carajillo; Loops does not act on it |
+
+A person receives a campaign sent to a mailing list when all of these are true:
+
+1. They are on that list.
+2. `subscribed` is `true`.
+3. The built-in `optInStatus` is not `pending` or `rejected`.
+
+`xOptInStatus` is not on this list.
+It records that the address was confirmed, not that the person is subscribed now: it stays `accepted` after they unsubscribe.
+
+| On the list | `subscribed` | `xOptInStatus` | Receives the list | Meaning |
+| --- | --- | --- | --- | --- |
+| yes | `true` | `accepted` | yes | Confirmed subscriber |
+| yes | `true` | empty | yes | Added by another tool or an import, not confirmed through Carajillo |
+| no | `true` | `accepted` | no | Confirmed before, not subscribed to this list |
+| yes | `false` | any | no | All campaigns and workflows are stopped, also those of other tools |
+| no | `false` | `pending` | no | Signed up, has not confirmed yet |
+
+A campaign to the whole audience ignores the first condition, so it also reaches people who are on no list.
+Transactional emails, such as the confirmation email, ignore all three conditions.
+
+The control panel shows a person as subscribed to a list when conditions 1 and 2 are true.
+It does not check the third one.
+
+Carajillo uses the opt-in status only to decide whether a sign-up needs a confirmation email and whether the link confirms by itself.
+It reads `xOptInStatus` first, and `optInStatus` when `xOptInStatus` is neither `accepted` nor `rejected`.
 
 ### Sharing a Loops account with other tools
 
