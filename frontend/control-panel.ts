@@ -266,7 +266,7 @@ export class ControlPanel extends LitElement {
           : msg('Failed to update subscription'));
       }
 
-      const wasPending = this.subscription.optInStatus === 'pending';
+      const firstConfirmation = !isSettled(this.subscription);
       const {blockedMailingLists, ...subscription} = await response.json() as UpdateSubscriptionResponse;
       const left = update.subscribe
         ? Object.entries(update.mailingLists ?? {}).filter(([, subscribed]) => !subscribed).map(([id]) => id)
@@ -276,7 +276,7 @@ export class ControlPanel extends LitElement {
       subscription.mailingLists.filter((list) => list.subscribed).forEach((list) => this.blockedMailingLists.delete(list.id));
       this.subscription = subscription;
 
-      if (wasPending && subscription.subscribed) {
+      if (firstConfirmation && subscription.subscribed) {
         this.confetti.addConfetti({
           emojis: ['🎉', '🎊', '🦄', '🎁', '✉️']
         });
@@ -291,14 +291,27 @@ export class ControlPanel extends LitElement {
    */
   private handleAutosubscribe() {
     console.info('handleAutosubscribe', window.document.visibilityState, this.autosubscribe, this.subscription?.optInStatus);
-    if (window.document.visibilityState === 'visible' && this.autosubscribe && this.subscription?.optInStatus === 'pending') {
+    if (window.document.visibilityState === 'visible' && this.autosubscribe
+      && this.subscription !== undefined && awaitsFirstConfirmation(this.subscription)) {
       this.updateSubscriptionTask.run([{
-        email: this.subscription!.email,
+        email: this.subscription.email,
         subscribe: true,
       }]);
     }
   }
 
+}
+
+/** The person has confirmed or refused before. */
+function isSettled({optInStatus}: SubscriptionStatus): boolean {
+  return optInStatus === 'accepted' || optInStatus === 'rejected';
+}
+
+function awaitsFirstConfirmation(subscription: SubscriptionStatus): boolean {
+  // Contacts created outside Carajillo have no status. A link without requested lists is not
+  // a sign-up for them, and confirming it would add them to all managed lists.
+  return subscription.optInStatus === 'pending'
+    || (!isSettled(subscription) && subscription.requestedMailingLists.length > 0);
 }
 
 function listNames(subscription: SubscriptionStatus, ids: string[]): string {
