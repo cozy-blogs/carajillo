@@ -276,6 +276,14 @@ describe('subscription', () => {
       expect(LoopsMock.subscribeContact).not.toHaveBeenCalled();
     });
 
+    it('should confirm a link with lists in an account that has none any more', async () => {
+      LoopsMock.getMailingLists.mockResolvedValue([]);
+      mockContact({ ...before, subscribed: false }, before);
+      const result = await updateSubscription(mockConfig, { email, subscribe: true }, ['deleted']);
+      expect(LoopsMock.subscribeContact).toHaveBeenCalledWith(expect.anything(), {});
+      expect(result.subscribed).toBe(true);
+    });
+
     it('should change a single list without joining the requested ones', async () => {
       mockContact(before);
       await updateSubscription(mockConfig, { email, subscribe: true, mailingLists: { 'list-1': true } }, ['list-2']);

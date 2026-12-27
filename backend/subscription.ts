@@ -213,6 +213,9 @@ function joinAll(mailingListIds: string[]): MailingLists {
 }
 
 function listsToConfirm(contact: Contact, managedLists: string[], requestedLists?: string[]): string[] {
+  if (managedLists.length === 0) {
+    return []; // The account has no lists any more, so `subscribed` alone records the subscription.
+  }
   if (requestedLists === undefined) {
     // Links sent before the token stored the lists: the contact was added to them on sign-up.
     const current = managedLists.filter((id) => contact.mailingLists[id]);

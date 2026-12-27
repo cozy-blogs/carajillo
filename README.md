@@ -246,7 +246,7 @@ stateDiagram-v2
   Fetching --> Requested: Confirmed before, link has new mailing lists
   Requested --> Subscribed: Button clicked
   Subscribed --> Unsubscribed: Unsubscribe
-  Unsubscribed --> Subscribed: Resubscribe
+  Unsubscribed --> Subscribed: Mailing list switched on
   Fetching --> Error: Token expired
   Error --> [*]: Refresh token
 ```

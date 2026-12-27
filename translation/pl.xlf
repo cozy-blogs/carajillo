@@ -110,6 +110,10 @@
   <source>Confirm that you want to subscribe to: <x id="0" equiv-text="${requestedNames}"/></source>
   <target>Potwierdź, że chcesz zapisać się na: <x id="0" equiv-text="${requestedNames}"/></target>
 </trans-unit>
+<trans-unit id="s64bbb6fbfeee61c2">
+  <source>The mailing lists you signed up for are no longer available.</source>
+  <target>Listy mailingowe, na które się zapisujesz, nie są już dostępne.</target>
+</trans-unit>
 </body>
 </file>
 </xliff>

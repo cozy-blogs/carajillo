@@ -54,9 +54,8 @@ export class ControlPanel extends LitElement {
   @state()
   protected subscription?: SubscriptionStatus;
 
-  /** Mailing lists that the last update could not join. */
-  @state()
-  protected blockedMailingLists: string[] = [];
+  /** Mailing lists that Loops did not let the user join on this page. */
+  private blockedMailingLists = new Set<string>();
 
   /** Mailing lists that the user left on this page, so we do not ask to confirm them again. */
   private declinedMailingLists = new Set<string>();
@@ -75,10 +74,20 @@ export class ControlPanel extends LitElement {
     window.removeEventListener('visibilitychange', this.handleAutosubscribe.bind(this));
   }
 
+  /** Join the lists from the confirmation link, or the whole account when it has no lists. */
   public subscribe() {
     this.updateSubscriptionTask.run([{
       email: this.subscription!.email,
       subscribe: true,
+    }]);
+  }
+
+  /** Join exactly the lists that the user sees named, not all from the confirmation link. */
+  protected joinMailingLists(ids: string[]) {
+    this.updateSubscriptionTask.run([{
+      email: this.subscription!.email,
+      subscribe: true,
+      mailingLists: Object.fromEntries(ids.map((id) => [id, true])),
     }]);
   }
 
@@ -175,38 +184,38 @@ export class ControlPanel extends LitElement {
   }
 
   protected renderBlockedMailingLists(subscription: SubscriptionStatus) {
-    if (this.blockedMailingLists.length === 0) {
+    if (this.blockedMailingLists.size === 0) {
       return html``;
     }
-    const names = listNames(subscription, this.blockedMailingLists);
+    const names = listNames(subscription, [...this.blockedMailingLists]);
     return html`<ca-status-message><md-icon slot="icon">block</md-icon>${msg(str`We cannot add you to: ${names}. You left it in the email preferences, so you can come back only there. Use the link at the bottom of any newsletter you received from us.`)}</ca-status-message>`;
   }
 
   protected renderSubscriptionStatus(subscription: SubscriptionStatus) {
     const requested = subscription.requestedMailingLists.filter((id) =>
-      !this.blockedMailingLists.includes(id) && !this.declinedMailingLists.has(id));
+      !this.blockedMailingLists.has(id) && !this.declinedMailingLists.has(id));
     const requestedNames = listNames(subscription, requested);
 
-    if (subscription.subscribed) {
-      return html`
-        ${requested.length > 0 ? html`
-          <ca-status-message><md-icon slot="icon">mark_email_unread</md-icon>${msg(str`Confirm that you want to subscribe to: ${requestedNames}`)}</ca-status-message>
-          <md-filled-button @click=${this.subscribe}>${msg('Subscribe')}<md-icon slot="icon">mark_email_read</md-icon></md-filled-button>` : html``}
+    const hasLists = subscription.mailingLists.length > 0;
+
+    return html`
+      ${requested.length > 0 ? html`
+        <ca-status-message><md-icon slot="icon">mark_email_unread</md-icon>${msg(str`Confirm that you want to subscribe to: ${requestedNames}`)}</ca-status-message>
+        <md-filled-button @click=${() => this.joinMailingLists(requested)}>${msg('Subscribe')}<md-icon slot="icon">mark_email_read</md-icon></md-filled-button>` : html``}
+      ${subscription.subscribed ? html`
         <ca-status-message><md-icon slot="icon">verified</md-icon>${msg('Your subscription has been confirmed.')}<br/>
-          ${msg('You may now close this window or update your subscription.')}</ca-status-message>
-        ${subscription.mailingLists?.length > 0
-           ? html`<ca-mailing-lists
-           .mailingLists=${subscription.mailingLists}
-           @change=${this.onMailingListChange}></ca-mailing-lists>` : html``}
-        <md-filled-tonal-button @click=${this.unsubscribe}>${msg('Unsubscribe')}<md-icon slot="icon">sentiment_dissatisfied</md-icon></md-filled-tonal-button>
-      `;
-    } else {
-      return html`
-        <ca-status-message><md-icon slot="icon">unsubscribe</md-icon>${requested.length > 0
-          ? msg(str`Confirm that you want to subscribe to: ${requestedNames}`)
-          : msg('You are unsubscribed from all mailing lists.')}</ca-status-message>
-        <md-filled-button @click=${this.subscribe}>${msg('Subscribe')}<md-icon slot="icon">mark_email_read</md-icon></md-filled-button>`;
-    }
+          ${msg('You may now close this window or update your subscription.')}</ca-status-message>` : html``}
+      ${!subscription.subscribed && requested.length === 0 ? html`
+        <ca-status-message><md-icon slot="icon">unsubscribe</md-icon>${msg('You are unsubscribed from all mailing lists.')}</ca-status-message>` : html``}
+      ${hasLists ? html`
+        <ca-mailing-lists
+          .mailingLists=${subscription.mailingLists}
+          @change=${this.onMailingListChange}></ca-mailing-lists>` : html``}
+      ${!subscription.subscribed && !hasLists ? html`
+        <md-filled-button @click=${this.subscribe}>${msg('Subscribe')}<md-icon slot="icon">mark_email_read</md-icon></md-filled-button>` : html``}
+      ${subscription.subscribed ? html`
+        <md-filled-tonal-button @click=${this.unsubscribe}>${msg('Unsubscribe')}<md-icon slot="icon">sentiment_dissatisfied</md-icon></md-filled-tonal-button>` : html``}
+    `;
   }
 
   private fetchSubscriptionTask = new Task(this, {
@@ -251,7 +260,10 @@ export class ControlPanel extends LitElement {
         signal
       });
       if (!response.ok) {
-        throw new Error(msg('Failed to update subscription'));
+        const {reason} = await response.json().catch(() => ({})) as {reason?: string};
+        throw new Error(reason === 'unknown-mailing-list'
+          ? msg('The mailing lists you signed up for are no longer available.')
+          : msg('Failed to update subscription'));
       }
 
       const wasPending = this.subscription.optInStatus === 'pending';
@@ -260,8 +272,9 @@ export class ControlPanel extends LitElement {
         ? Object.entries(update.mailingLists ?? {}).filter(([, subscribed]) => !subscribed).map(([id]) => id)
         : subscription.mailingLists.map((list) => list.id);
       left.forEach((id) => this.declinedMailingLists.add(id));
+      blockedMailingLists.forEach((id) => this.blockedMailingLists.add(id));
+      subscription.mailingLists.filter((list) => list.subscribed).forEach((list) => this.blockedMailingLists.delete(list.id));
       this.subscription = subscription;
-      this.blockedMailingLists = blockedMailingLists;
 
       if (wasPending && subscription.subscribed) {
         this.confetti.addConfetti({
