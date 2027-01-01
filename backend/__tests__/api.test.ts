@@ -23,7 +23,10 @@ jest.mock('../config', () => {
 });
 import * as config from '../config';
 
-jest.mock('../subscription');
+jest.mock('../subscription', () => ({
+  ...jest.createMockFromModule<typeof import('../subscription')>('../subscription'),
+  getRootUrl: jest.requireActual('../subscription').getRootUrl,
+}));
 jest.mock('../captcha');
 jest.mock('../jwt');
 
@@ -198,7 +201,7 @@ describe('API routes', () => {
 
       expect(response.body.subscribed).toBe(true);
       expect(subscription.updateSubscription).toHaveBeenCalledWith(
-        config.loadConfiguration(), { email: 'test@example.com', subscribe: true }, ['list-1']);
+        config.loadConfiguration(), new URL('http://127.0.0.1'), { email: 'test@example.com', subscribe: true }, ['list-1']);
     });
 
     it('should accept the lowercase email of a token with capital letters', async () => {

@@ -12,7 +12,7 @@ import { isSameEmail } from "./email";
 import rateLimit from "express-rate-limit";
 
 // business logic
-import { subscribe, getSubscription, updateSubscription, refreshUserToken } from "./subscription"
+import { subscribe, getSubscription, updateSubscription, refreshUserToken, getRootUrl } from "./subscription"
 import type { UpdateSubscriptionRequest } from "./subscription";
 import { Loops } from "./loops";
 import { configurationEndpoint as captchaConfiguration } from "./captcha";
@@ -111,7 +111,7 @@ router.post("/subscription", subscribeRateLimiter, async (req, res) => {
 });
 router.get("/subscription", authenticateRateLimiter, async (req, res) => {
   const identity = authenticate(config.server, req);
-  const response = await getSubscription(config, identity);
+  const response = await getSubscription(config, getRootUrl(req), identity);
   res.json(response);
 });
 router.put("/subscription", authenticateRateLimiter, async (req, res) => {
@@ -124,7 +124,7 @@ router.put("/subscription", authenticateRateLimiter, async (req, res) => {
       details: "Email address from request does not match JWT."
     });
   }
-  const response = await updateSubscription(config, request, identity.mailingLists);
+  const response = await updateSubscription(config, getRootUrl(req), request, identity.mailingLists);
   res.json(response);
 });
 router.post("/user/refresh", authenticateRateLimiter, async (req, res) => {

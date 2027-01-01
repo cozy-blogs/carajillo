@@ -318,7 +318,9 @@ components:
         referer:
           type: string
           format: uri
-          description: The URL of the page where the subscription form is located
+          description: >
+            The URL of the page where the subscription form is located.
+            It must be an http(s) URL on the own origin or on one from CORS_ORIGIN; other values are refused.
           example: "https://example.com/newsletter"
       additionalProperties:
         type: string
@@ -388,7 +390,9 @@ components:
         referer:
           type: string
           format: uri
-          description: The URL of the page from which the subscription request was made
+          description: >
+            The URL of the page from which the subscription request was made.
+            Missing when the stored value is not an http(s) URL on the own origin or on one from CORS_ORIGIN.
           example: "https://example.com/newsletter"
       additionalProperties: false
       example:

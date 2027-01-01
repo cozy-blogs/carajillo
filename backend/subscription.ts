@@ -4,6 +4,7 @@ import { verifyCaptcha } from './captcha';
 import { Loops, Contact, MailingLists } from './loops';
 import { authenticate, createToken, Identity } from './jwt';
 import { isSameEmail } from './email';
+import { isAllowedReferer } from './referer';
 import type { Configuration } from './config';
 
 export type SubscribeRequest = {
@@ -33,6 +34,14 @@ export async function subscribe(config: Configuration, req: Request) {
   console.info(`subscribe: ${JSON.stringify(logged)} from ${remoteIp} to ${rootUrl}`);
 
   const {email, mailingLists, captchaToken, ...properties} = request;
+  if (properties.referer !== undefined && !isAllowedReferer(properties.referer, config.server.corsOrigin, rootUrl.origin)) {
+    throw new HttpError({
+      statusCode: 400,
+      message: 'Referer is not allowed',
+      reason: 'invalid-referer',
+      details: `Referer is not an http(s) page on CORS_ORIGIN or the own origin: ${properties.referer}`
+    });
+  }
 
   const loops = new Loops(config);
 
@@ -102,7 +111,7 @@ export interface SubscriptionStatus {
   referer?: string;
 }
 
-export async function getSubscription(config: Configuration, identity: Identity): Promise<SubscriptionStatus> {
+export async function getSubscription(config: Configuration, rootUrl: URL, identity: Identity): Promise<SubscriptionStatus> {
   const loops = new Loops(config);
   const contact = await getContact(loops, identity.email);
   const managedLists = await loops.getMailingLists();
@@ -119,7 +128,8 @@ export async function getSubscription(config: Configuration, identity: Identity)
     requestedMailingLists: mailingLists
       .filter((list) => !list.subscribed && identity.mailingLists?.includes(list.id))
       .map((list) => list.id),
-    referer: contact.referer
+    // Contacts can be older than the check on sign-up, or written by another tool.
+    referer: isAllowedReferer(contact.referer, config.server.corsOrigin, rootUrl.origin) ? contact.referer : undefined
   };
 }
 
@@ -177,6 +187,7 @@ export interface UpdateSubscriptionResponse extends SubscriptionStatus {
 
 export async function updateSubscription(
   config: Configuration,
+  rootUrl: URL,
   {email, subscribe, mailingLists}: UpdateSubscriptionRequest,
   requestedLists?: string[]
 ): Promise<UpdateSubscriptionResponse> {
@@ -201,7 +212,7 @@ export async function updateSubscription(
   }
 
   // Read the contact again, because Loops does not document how it reports a list that cannot be joined.
-  const status = await getSubscription(config, {email, mailingLists: requestedLists});
+  const status = await getSubscription(config, rootUrl, {email, mailingLists: requestedLists});
   return {
     ...status,
     blockedMailingLists: status.mailingLists
@@ -268,7 +279,7 @@ export async function refreshUserToken(config: Configuration, req: Request): Pro
   return {success: true, email: contact.email};
 }
 
-function getRootUrl(req: Request): URL {
+export function getRootUrl(req: Request): URL {
   if (process.env.NODE_ENV === "development" && process.env.URL !== undefined) {
     // netlify dev sets request to https://localhost
     // even though the server is running on http://localhost:8888

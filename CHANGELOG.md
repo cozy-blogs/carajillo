@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - tokens, links that contain them and CAPTCHA tokens are logged only in development
 - fix: rate limits on Netlify count each client IP separately
 - fix: invalid requests get a 4xx status instead of 500
+- security: `referer` has to be an http(s) page on `CORS_ORIGIN` or the own origin; other sign-ups get status 400
 
 ## [v1.1.1] - 2026-02-25
 - publish using node 22
