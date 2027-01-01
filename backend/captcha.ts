@@ -81,15 +81,13 @@ type HCaptchaErrorCode
 type ErrorCode = ReCaptchaErrorCode | HCaptchaErrorCode;
 
 /**
- * CAPTCHA response from reCAPTCHA or hCaptcha.
+ * Result of a successful verification, with the same meaning for every provider.
  */
-interface CaptchaResponse {
-  success: boolean;
-
+interface CaptchaResult {
   /**
-   * reCAPTCHA human score (0.0 bot to 1.0 human) or hCaptcha enterprise risk score (0.0 human to 1.0 bot).
+   * From 0.0 (bot) to 1.0 (human). Missing when the provider does not score, e.g. hCaptcha outside Enterprise.
    */
-  score?: number;
+  humanness?: number;
 
   /**
    * String representing action guarded by CAPTCHA.
@@ -103,8 +101,34 @@ interface CaptchaResponse {
    * Hostname of the site where the CAPTCHA was solved.
    */
   hostname: string;
+}
+
+/**
+ * Raw CAPTCHA response from reCAPTCHA or hCaptcha.
+ */
+interface CaptchaResponse extends Omit<CaptchaResult, 'humanness'> {
+  success: boolean;
+
+  /**
+   * The providers use opposite scales: reCAPTCHA from 0.0 (bot) to 1.0 (human),
+   * hCaptcha Enterprise from 0.0 (human) to 1.0 (bot). Use `humanness` instead.
+   */
+  score?: number | null;
 
   'error-codes'?: ErrorCode[];
+}
+
+function toHumanness(provider: 'recaptcha' | 'hcaptcha', score?: number | null): number | undefined {
+  if (score === undefined || score === null) {
+    return undefined;
+  }
+  switch (provider) {
+    case 'recaptcha':
+      return score;
+    case 'hcaptcha':
+      // Without rounding 1 - 0.8 is slightly less than 0.2 and fails that threshold.
+      return Number((1 - score).toFixed(10));
+  }
 }
 
 
@@ -125,7 +149,7 @@ export class CaptchaVerifier {
    * https://developers.google.com/recaptcha/docs/v3#site_verify_response
    * @param action String representing action guarded by CAPTCHA
    * @param token  CAPTCHA token preseneted by User Agent
-   * @returns true if user passed the test (score >= CAPTCHA_THRESHOLD)
+   * @returns true if user passed the test (humanness >= CAPTCHA_THRESHOLD, or the provider gave no score)
    */
   async verify(action: string, token?: string, remoteIp?: string): Promise<boolean> {
     if (!token) {
@@ -138,7 +162,7 @@ export class CaptchaVerifier {
     }
 
     const captcha = await this.sendVerificationRequest(token, remoteIp);
-    console.info(`CAPTCHA (reCAPTCHA): score=${captcha.score} action=${captcha.action} challenge_ts=${captcha.challenge_ts} hostname=${captcha.hostname}`);
+    console.info(`CAPTCHA (${this.provider}): humanness=${captcha.humanness} action=${captcha.action} challenge_ts=${captcha.challenge_ts} hostname=${captcha.hostname}`);
 
     if (this.provider === 'recaptcha' && captcha.action !== action) {
       console.error(`CAPTCHA action does not match: expected=${action} actual=${captcha.action}`);
@@ -152,8 +176,8 @@ export class CaptchaVerifier {
 
     // @todo verify hostname, with request origin
 
-    if (captcha.score !== undefined && captcha.score < this.configuration.threshold) {
-      console.warn(`CAPTCHA score below threshold ${captcha.score}`);
+    if (captcha.humanness !== undefined && captcha.humanness < this.configuration.threshold) {
+      console.warn(`CAPTCHA humanness below threshold ${captcha.humanness}`);
       return false;
     }
 
@@ -213,9 +237,9 @@ export class CaptchaVerifier {
    * @param provider CAPTCHA provider
    * @param token  CAPTCHA token
    * @param remoteIp IP address of the requestor
-   * @return CAPTCHA REST API response
+   * @return verification result, independent of the provider
    */
-  private async sendVerificationRequest(token: string, remoteIp?: string): Promise<CaptchaResponse> {
+  private async sendVerificationRequest(token: string, remoteIp?: string): Promise<CaptchaResult> {
     let verifyUrl : string;
     switch (this.provider) {
       case 'recaptcha':
@@ -253,7 +277,12 @@ export class CaptchaVerifier {
     }
 
     if (data.success) {
-      return data;
+      return {
+        humanness: toHumanness(this.provider, data.score),
+        action: data.action,
+        challenge_ts: data.challenge_ts,
+        hostname: data.hostname,
+      };
     } else {
       console.error(`reCAPTCHA error: ${JSON.stringify(data)}`);
       throw new HttpError({

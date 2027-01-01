@@ -176,6 +176,13 @@ It must be an `http` or `https` page on an origin from `CORS_ORIGIN` or on the a
 With `CORS_ORIGIN=*`, any `http` or `https` page is accepted.
 A sign-up with another `referer` is refused with status 400, and such a value already stored in Loops is ignored.
 
+### CAPTCHA threshold
+
+`CAPTCHA_THRESHOLD` is a number from 0.0 (lenient) to 1.0 (strict), 0.5 by default.
+It means the same for every provider: a sign-up is refused when the user looks less human than the threshold.
+reCAPTCHA scores how human the user is, and hCaptcha scores the risk, so Carajillo reverses the hCaptcha score.
+hCaptcha gives a score only in the Enterprise plan; without a score, a solved CAPTCHA is enough.
+
 ## Architecture
 
 Architecture Principles:
