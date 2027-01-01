@@ -17,6 +17,7 @@ import { SubscriptionChangeEvent } from './mailing-lists';
 import type { SubscriptionStatus, UpdateSubscriptionRequest, UpdateSubscriptionResponse } from '../backend/subscription';
 import type { Company } from './company';
 import { validateResponse, TokenExpiredError } from './authentication';
+import { isHttpUrl } from '../backend/referer';
 
 // lit
 import { LitElement, html, css } from 'lit';
@@ -99,8 +100,9 @@ export class ControlPanel extends LitElement {
   }
 
   public close() {
-    if (this.subscription?.referer) {
-      window.location.href = this.subscription.referer;
+    const referer = this.subscription?.referer;
+    if (isHttpUrl(referer)) {
+      window.location.href = referer;
     } else {
       window.location.href = `https://google.com/`;
     }
@@ -165,7 +167,7 @@ export class ControlPanel extends LitElement {
             </div>
             ${this.renderBlockedMailingLists(subscription)}
             ${this.renderSubscriptionStatus(subscription)}
-            ${subscription.referer ? html`<md-filled-button @click=${this.close}>${msg('Go back')}<md-icon slot="icon">sentiment_satisfied</md-icon></md-filled-button>` : html``}
+            ${isHttpUrl(subscription.referer) ? html`<md-filled-button @click=${this.close}>${msg('Go back')}<md-icon slot="icon">sentiment_satisfied</md-icon></md-filled-button>` : html``}
           </div>`;
       },
       error: (error) => {

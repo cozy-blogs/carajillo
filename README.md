@@ -171,6 +171,11 @@ Example:
 <script src="https://carajillo.example.com/subscribe.js"></script>
 ```
 
+To show a "Go back" button in the control panel, add a `referer` field with the full address of the page.
+It must be an `http` or `https` page on an origin from `CORS_ORIGIN` or on the address of Carajillo itself.
+With `CORS_ORIGIN=*`, any `http` or `https` page is accepted.
+A sign-up with another `referer` is refused with status 400, and such a value already stored in Loops is ignored.
+
 ## Architecture
 
 Architecture Principles:
