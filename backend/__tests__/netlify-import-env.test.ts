@@ -2,6 +2,7 @@ import { spawnSync } from 'child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
+import { generateEnvFile, loadConfiguration } from '../config';
 
 const script = path.join(__dirname, '../../scripts/netlify-import-env.bash');
 
@@ -15,10 +16,10 @@ describe('netlify-import-env.bash', () => {
   });
   afterEach(() => rmSync(directory, { recursive: true }));
 
-  const secretsMarkedFor = (captchaSettings: string) => {
+  const secretsMarkedFor = (settings: string) => {
     const envFile = path.join(directory, 'my env');
     const calls = path.join(directory, 'calls');
-    writeFileSync(envFile, `JWT_SECRET=a\nLOOPS_SO_SECRET=b\n${captchaSettings}\n`);
+    writeFileSync(envFile, `${settings}\n`);
     const { status } = spawnSync('bash', [script, envFile], {
       env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, CALLS: calls },
     });
@@ -29,13 +30,24 @@ describe('netlify-import-env.bash', () => {
   };
 
   it.each([
-    ['RECAPTCHA_SECRET=x', ['RECAPTCHA_SECRET']],
-    ['HCAPTCHA_SECRET=x', ['HCAPTCHA_SECRET']],
-    ['export HCAPTCHA_SECRET="x"', ['HCAPTCHA_SECRET']],
-    ['RECAPTCHA_SECRET=x\nHCAPTCHA_SECRET=y', ['RECAPTCHA_SECRET', 'HCAPTCHA_SECRET']],
-    ['CAPTCHA_PROVIDER=none', []],
-    ['# RECAPTCHA_SECRET=x\nHCAPTCHA_SECRET= # empty', []],
-  ])('should mark the secrets that are set by %j', (settings, captchaSecrets) => {
-    expect(secretsMarkedFor(settings)).toEqual(['JWT_SECRET', 'LOOPS_SO_SECRET', ...captchaSecrets]);
+    ['none', ['JWT_SECRET', 'LOOPS_SO_SECRET']],
+    ['recaptcha', ['JWT_SECRET', 'LOOPS_SO_SECRET', 'RECAPTCHA_SECRET']],
+    ['hcaptcha', ['HCAPTCHA_SECRET', 'JWT_SECRET', 'LOOPS_SO_SECRET']],
+  ])('should mark only the secrets among all settings with CAPTCHA provider %s', (provider, secrets) => {
+    const settings = generateEnvFile(loadConfiguration({ ...process.env, CAPTCHA_PROVIDER: provider }));
+
+    expect(secretsMarkedFor(settings)).toEqual(secrets);
+  });
+
+  it.each([
+    ['NEW_SERVICE_SECRET=x', ['NEW_SERVICE_SECRET']],
+    ['export NEW_SECRET="x"', ['NEW_SECRET']],
+    ['NEW_SECRET=x\nNEW_SECRET=y', ['NEW_SECRET']],
+    ['NEW_SITE_KEY=x', []],
+    ['SECRET_NAME=x', []],
+    ['COMPANY_NAME=NEW_SECRET=x', []],
+    ['# OLD_SECRET=x\nNEW_SECRET= # empty', []],
+  ])('should recognize secrets by name in %j', (settings, secrets) => {
+    expect(secretsMarkedFor(settings)).toEqual(secrets);
   });
 });

@@ -3,18 +3,14 @@ IFS=$'\t\n'
 set -xeuo pipefail
 env_file=${1:-.env}
 
-has_value() {
-  grep -qE "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:][[:space:]]*[^[:space:]#]" "$env_file"
+# Names of the variables that have a value and end with _SECRET.
+# Names with _KEY do not count, because CAPTCHA site keys are public.
+secret_names() {
+  sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z0-9_]+_SECRET)[[:space:]]*[=:][[:space:]]*[^[:space:]#].*/\2/p' "$env_file" | sort -u
 }
 
 npx netlify link
 npx netlify env:import "$env_file"
-npx netlify env:set JWT_SECRET --secret --force
-npx netlify env:set LOOPS_SO_SECRET --secret --force
-# Usually only the secret of the chosen CAPTCHA provider is set, or none.
-# For a missing variable env:set would try to create one without a value.
-for name in RECAPTCHA_SECRET HCAPTCHA_SECRET; do
-  if has_value "$name"; then
-    npx netlify env:set "$name" --secret --force
-  fi
+for name in $(secret_names); do
+  npx netlify env:set "$name" --secret --force
 done
