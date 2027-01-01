@@ -39,6 +39,13 @@ export class HttpError extends Error {
 export const middleware : ErrorRequestHandler = (err, req, res, next) => {
   if (err instanceof HttpError) {
     err.respond(res);
+  } else if (err?.status >= 400 && err.status < 500) {
+    // Request validator and body parser report the client's mistakes this way.
+    console.warn(`HTTP/1.1 ${err.status} ${req.method} ${req.path}; ${err.message}`);
+    res.set(err.headers ?? {}).status(err.status).json({
+      success: false,
+      error: err.message
+    });
   } else {
     console.error('unhandled exception', err);
     res.status(500).json({
