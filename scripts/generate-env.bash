@@ -34,6 +34,9 @@ LOOPS_OPT_IN_PROPERTY=xOptInStatus # default: xOptInStatus
 # Space separated IDs of mailing lists managed by Carajillo
 # default: all public lists
 # LOOPS_MAILING_LISTS=list-id-1 list-id-2
+# Space separated names of contact properties that a form may set, besides language and referer
+# default: any property, also userId and userGroup
+# LOOPS_ALLOWED_PROPERTIES=firstName lastName
 
 # CAPTCHA provider (recaptcha|none)
 CAPTCHA_PROVIDER=recaptcha # default: 'recaptcha'

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - unsubscribing leaves the managed lists and does not change `subscribed`
 - people who unsubscribed before can sign up again
 - new settings: `LOOPS_MAILING_LISTS` and `LOOPS_OPT_IN_PROPERTY`
+- new setting `LOOPS_ALLOWED_PROPERTIES` limits the contact properties that a form can set
 - forms can request only managed lists; a form that uses a private list needs `LOOPS_MAILING_LISTS`
 - fix: people who typed capital letters in their email address can confirm their subscription
 - fix: links expire after one year by default instead of 1000 years

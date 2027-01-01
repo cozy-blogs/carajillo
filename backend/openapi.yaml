@@ -324,6 +324,7 @@ components:
           example: "https://example.com/newsletter"
       additionalProperties:
         type: string
+        description: Loops contact property. Ignored when LOOPS_ALLOWED_PROPERTIES is set and does not list it.
 
     SubscribeResponse:
       type: object
