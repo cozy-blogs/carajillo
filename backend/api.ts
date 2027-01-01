@@ -33,6 +33,16 @@ app.set('etag', false);
 // Do not expose the tech stack
 app.set('x-powered-by', false);
 
+// Netlify applies headers from netlify.toml only to static files, not to function responses.
+// This comes before all other middleware, so that errors have these headers too.
+app.use((req, res, next) => {
+  res.set({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  next();
+});
+
 const numberOfProxies = config.server.numberOfProxies;
 // Netlify serves as proxy for the express app.
 // @see https://expressjs.com/en/guide/behind-proxies.html

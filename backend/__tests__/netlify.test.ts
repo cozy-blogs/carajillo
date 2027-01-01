@@ -40,6 +40,22 @@ describe('Netlify function', () => {
     expect(response.statusCode).toBe(status);
   });
 
+  it.each([
+    ['GET', '/api/company', null, 200],
+    ['OPTIONS', '/api/subscription', null, 204],
+    ['POST', '/api/subscription', '{bad', 400],
+    ['GET', '/api/subscription', null, 401],
+    ['GET', '/api/nothing', null, 404],
+    ['GET', '/outside', null, 404],
+    ['GET', '/api/lists', null, 500],
+  ])('should forbid caching and sniffing of %s %s (body %s, status %i)', async (method, path, body, status) => {
+    jest.spyOn(console, 'error').mockImplementation();
+    const response = await call(method, path, { 'content-type': 'application/json' }, body);
+
+    expect(response.statusCode).toBe(status);
+    expect(response.headers).toMatchObject({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  });
+
   it('should tell which method is allowed', async () => {
     expect((await call('GET', '/api/honeypot')).headers.allow).toBe('POST');
   });
