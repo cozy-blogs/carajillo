@@ -37,7 +37,7 @@ LOOPS_OPT_IN_PROPERTY=xOptInStatus # default: xOptInStatus
 
 # CAPTCHA provider (recaptcha|none)
 CAPTCHA_PROVIDER=recaptcha # default: 'recaptcha'
-# CAPTCHA score threshold
+# CAPTCHA threshold in range 0.0 (more lenient) to 1.0 (more restrictive)
 CAPTCHA_THRESHOLD=0.5 # default: 0.5
 
 # CAPTCHA branding (none|badge|disclaimer)

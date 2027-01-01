@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix: rate limits on Netlify count each client IP separately
 - fix: invalid requests get a 4xx status instead of 500
 - security: `referer` has to be an http(s) page on `CORS_ORIGIN` or the own origin; other sign-ups get status 400
+- fix: hCaptcha Enterprise scores are read as risk, so bots are refused instead of people;
+  a higher `CAPTCHA_THRESHOLD` is stricter with every provider
 
 ## [v1.1.1] - 2026-02-25
 - publish using node 22

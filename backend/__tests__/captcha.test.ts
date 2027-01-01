@@ -93,6 +93,32 @@ describe('captcha', () => {
       expect(result).toBe(false);
     });
 
+    it.each([
+      ['recaptcha', 0.9, 0.5, true],
+      ['recaptcha', 0.1, 0.5, false],
+      ['recaptcha', 0.5, 0.5, true],
+      ['hcaptcha', 0.1, 0.5, true],
+      ['hcaptcha', 0.9, 0.5, false],
+      ['hcaptcha', 0.5, 0.5, true],
+      // A higher threshold is stricter for both providers.
+      ['recaptcha', 0.7, 0.8, false],
+      ['hcaptcha', 0.3, 0.8, false],
+      ['hcaptcha', 0.3, 0.2, true],
+      ['hcaptcha', 0.8, 0.2, true],
+      ['recaptcha', undefined, 1, true],
+      ['hcaptcha', undefined, 1, true],
+      ['hcaptcha', null, 1, true],
+      ['recaptcha', null, 1, true],
+    ] as const)('should check %s score %s with threshold %s: %s', async (provider, score, threshold, expected) => {
+      mockedFetch.mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, score, action: 'subscribe' }),
+      } as any);
+      const configuration = provider === 'recaptcha' ? recaptchaConfiguration : hcaptchaConfiguration;
+
+      expect(await new CaptchaVerifier({ ...configuration, threshold }).verify('subscribe', 'test-token')).toBe(expected);
+    });
+
     it('should return true when provider is "hcaptcha"', async () => {
       const mockResponse = {
         ok: true,

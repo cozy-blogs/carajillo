@@ -97,7 +97,7 @@ export interface CaptchaConfiguration {
   siteKey: string;
   /** @brief CAPTCHA secret. (env:CAPTCHA_SECRET) */
   secret: string;
-  /** @brief CAPTCHA score threshold.
+  /** @brief Lowest accepted humanness of the user, whichever scale the provider uses.
    * @details in range 0.0 (more lenient) to 1.0 (more restrictive)
    * (env:CAPTCHA_THRESHOLD) default: 0.5
    */
@@ -389,7 +389,7 @@ JWT_EXPIRATION=${ms.default(config.server.jwtExpiration * 1000, { long: true })}
 
 # CAPTCHA provider (none|recaptcha|hcaptcha)
 CAPTCHA_PROVIDER=${config.captcha.provider}
-# CAPTCHA score threshold in range 0.0 (more lenient) to 1.0 (more restrictive)
+# CAPTCHA threshold in range 0.0 (more lenient) to 1.0 (more restrictive)
 # default: 0.5
 CAPTCHA_THRESHOLD=${config.captcha.threshold.toFixed(1)}
 
