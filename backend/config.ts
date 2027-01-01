@@ -125,6 +125,12 @@ export interface LoopsSoConfiguration {
    * (env:LOOPS_MAILING_LISTS space or comma separated list) default: undefined (all public lists)
    */
   mailingLists?: string[];
+
+  /** @brief Names of the contact properties that a subscription form may set.
+   * @details `language` and `referer` are always allowed, because Carajillo uses and checks them itself.
+   * (env:LOOPS_ALLOWED_PROPERTIES space or comma separated list) default: undefined (any property)
+   */
+  allowedProperties?: string[];
 }
 
 export function loadConfiguration(env: NodeJS.ProcessEnv = process.env): Configuration {
@@ -334,13 +340,14 @@ function loadLoopsSoEnv(env: NodeJS.ProcessEnv = process.env): LoopsSoConfigurat
   return {
     apiKey: env.LOOPS_SO_SECRET,
     optInProperty: env.LOOPS_OPT_IN_PROPERTY?.trim() || DEFAULT_CONFIGURATION.loopsSo.optInProperty,
-    mailingLists: parseMailingLists(env.LOOPS_MAILING_LISTS),
+    mailingLists: parseList(env.LOOPS_MAILING_LISTS),
+    allowedProperties: parseList(env.LOOPS_ALLOWED_PROPERTIES),
   };
 }
 
-function parseMailingLists(value?: string): string[] | undefined {
-  const ids = (value ?? '').split(/[\s,]+/).filter(id => id);
-  return ids.length > 0 ? ids : undefined;
+function parseList(value?: string): string[] | undefined {
+  const items = (value ?? '').split(/[\s,]+/).filter(item => item);
+  return items.length > 0 ? items : undefined;
 }
 
 export function generateEnvFile(config: Configuration): string {
@@ -404,5 +411,7 @@ LOOPS_SO_SECRET=${config.loopsSo.apiKey}
 LOOPS_OPT_IN_PROPERTY=${config.loopsSo.optInProperty}
 # IDs of mailing lists managed by Carajillo (empty: all public lists)
 LOOPS_MAILING_LISTS=${config.loopsSo.mailingLists?.join(' ') ?? ''}
+# Contact properties that a form may set, besides language and referer (empty: any)
+LOOPS_ALLOWED_PROPERTIES=${config.loopsSo.allowedProperties?.join(' ') ?? ''}
 `;
 }

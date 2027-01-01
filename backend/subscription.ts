@@ -33,7 +33,8 @@ export async function subscribe(config: Configuration, req: Request) {
   const logged = config.server.environment === 'development' ? request : {...request, captchaToken: undefined};
   console.info(`subscribe: ${JSON.stringify(logged)} from ${remoteIp} to ${rootUrl}`);
 
-  const {email, mailingLists, captchaToken, ...properties} = request;
+  const {email, mailingLists, captchaToken, ...fields} = request;
+  const properties = pickAllowedProperties(fields, config.loopsSo.allowedProperties);
   if (properties.referer !== undefined && !isAllowedReferer(properties.referer, config.server.corsOrigin, rootUrl.origin)) {
     throw new HttpError({
       statusCode: 400,
@@ -77,6 +78,20 @@ export async function subscribe(config: Configuration, req: Request) {
   return {success: true, doubleOptIn: true, email};
 }
 
+/** Carajillo uses these fields itself and checks their values, so they do not need to be on the allowlist. */
+const BUILT_IN_PROPERTIES = ['language', 'referer'];
+
+function pickAllowedProperties(fields: Record<string, any>, allowed?: string[]): Record<string, any> {
+  if (allowed === undefined) {
+    return fields;
+  }
+  const names = [...BUILT_IN_PROPERTIES, ...allowed];
+  const ignored = Object.keys(fields).filter((name) => !names.includes(name));
+  if (ignored.length > 0) {
+    console.warn(`Form fields not in LOOPS_ALLOWED_PROPERTIES are ignored: ${JSON.stringify(ignored)}`);
+  }
+  return Object.fromEntries(Object.entries(fields).filter(([name]) => names.includes(name)));
+}
 
 export interface MailingList {
     /**

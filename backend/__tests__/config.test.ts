@@ -4,9 +4,10 @@ describe('Loops configuration', () => {
   const load = (env: NodeJS.ProcessEnv) => loadConfiguration({ ...process.env, ...env }).loopsSo;
 
   it('should have defaults', () => {
-    expect(load({ LOOPS_OPT_IN_PROPERTY: '', LOOPS_MAILING_LISTS: ' ' })).toMatchObject({
+    expect(load({ LOOPS_OPT_IN_PROPERTY: '', LOOPS_MAILING_LISTS: ' ', LOOPS_ALLOWED_PROPERTIES: '' })).toMatchObject({
       optInProperty: 'xOptInStatus',
       mailingLists: undefined,
+      allowedProperties: undefined,
     });
   });
 
@@ -15,6 +16,12 @@ describe('Loops configuration', () => {
       optInProperty: 'newsletterOptIn',
       mailingLists: ['a', 'b', 'c'],
     });
+  });
+
+  it('should read the allowed properties and keep them in the generated env file', () => {
+    const config = loadConfiguration({ ...process.env, LOOPS_ALLOWED_PROPERTIES: 'firstName, lastName' });
+    expect(config.loopsSo.allowedProperties).toEqual(['firstName', 'lastName']);
+    expect(generateEnvFile(config)).toContain('LOOPS_ALLOWED_PROPERTIES=firstName lastName\n');
   });
 });
 

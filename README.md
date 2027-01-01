@@ -171,10 +171,24 @@ Example:
 <script src="https://carajillo.example.com/subscribe.js"></script>
 ```
 
-To show a "Go back" button in the control panel, add a `referer` field with the full address of the page.
-It must be an `http` or `https` page on an origin from `CORS_ORIGIN` or on the address of Carajillo itself.
-With `CORS_ORIGIN=*`, any `http` or `https` page is accepted.
-A sign-up with another `referer` is refused with status 400, and such a value already stored in Loops is ignored.
+#### Contact properties
+
+By default a form can set any contact property when the contact is created, also `userId` and `userGroup`.
+Anyone can send such a request, not only your form.
+To limit this, set `LOOPS_ALLOWED_PROPERTIES` to the space separated names of the properties that your forms use, for example `firstName lastName`.
+Other fields are then ignored, and the sign-up still succeeds.
+An empty value allows any property, the same as no value.
+
+`email`, `mailingLists` and `captchaToken` are not contact properties, so the setting does not affect them.
+Two more fields have a meaning for Carajillo.
+They are always allowed, also when `LOOPS_ALLOWED_PROPERTIES` does not list them, and are stored in the contact:
+
+- `language` — two-letter code of the language of the emails and the control panel.
+  Without it, Carajillo takes the first language that the browser prefers.
+- `referer` — full address of the page for the "Go back" button in the control panel; without it there is no button.
+  It must be an `http` or `https` page on an origin from `CORS_ORIGIN` or on the address of Carajillo itself.
+  With `CORS_ORIGIN=*`, any `http` or `https` page is accepted.
+  A sign-up with another `referer` is refused with status 400, and such a value already stored in Loops is ignored.
 
 ### CAPTCHA threshold
 

@@ -158,6 +158,22 @@ describe('subscription', () => {
       expect(LoopsMock.upsertContact).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['any', undefined, { firstName: 'Jan', userId: '1', userGroup: 'admin' }],
+      ['only allowed', ['firstName'], { firstName: 'Jan' }],
+    ])('should pass %s properties to Loops, with language and referer', async (_, allowedProperties, expected) => {
+      (captcha.verifyCaptcha as jest.Mock).mockResolvedValue(true);
+      LoopsMock.upsertContact.mockResolvedValue({
+        id: '1', email: 'test@example.com', subscribed: false, optInStatus: 'pending', mailingLists: {},
+      });
+      const config = { ...mockConfig, loopsSo: { ...mockConfig.loopsSo, allowedProperties } };
+
+      await subscribe(config, createMockRequest({ ...mockRequestBody, firstName: 'Jan', userId: '1', userGroup: 'admin' }));
+
+      expect(LoopsMock.upsertContact).toHaveBeenCalledWith(
+        'test@example.com', { ...expected, language: 'en', referer: 'https://example.com/page' });
+    });
+
     it.each(['javascript:alert(1)', 'https://other.test/page'])('should refuse referer %s, before creating the contact', async (referer) => {
       (captcha.verifyCaptcha as jest.Mock).mockResolvedValue(true);
 
