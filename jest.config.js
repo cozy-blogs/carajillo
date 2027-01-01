@@ -1,13 +1,10 @@
 module.exports = {
-  preset: 'ts-jest',
   testEnvironment: 'node',
   roots: ['<rootDir>/backend'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],
   testPathIgnorePatterns: ['/node_modules/'],
   transform: {
-    '^.+\\.ts$': ['ts-jest', {
-      useESM: false,
-    }],
+    '^.+\\.ts$': '@swc/jest',
   },
   transformIgnorePatterns: [
     'node_modules/(?!(node-fetch)/)',

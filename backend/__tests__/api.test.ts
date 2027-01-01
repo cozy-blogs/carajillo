@@ -7,16 +7,20 @@ import request from 'supertest';
 
 // Mock configuration before any imports that use it
 import type { Configuration } from '../config';
-const testConfiguration: Configuration = {
-  company: { name: 'Test Company', address: '123 Test St', logo: 'https://example.com/logo.png' },
-  server: { numberOfProxies: 1, corsOrigin: ['https://example.com'], jwtSecret: 'test-jwt-secret', jwtExpiration: 3600, environment: 'test' },
-  loopsSo: { apiKey: 'test-loops-api-key', optInProperty: 'xOptInStatus' },
-  captcha: { provider: 'recaptcha', siteKey: 'test-site-key', secret: 'test-recaptcha-secret', threshold: 0.5, branding: 'disclaimer' },
-};
-jest.mock('../config', () => ({
-  ...jest.requireActual('../config'),
-  loadConfiguration: jest.fn(() => testConfiguration)
-}));
+// The configuration is built inside the factory, because imports run before
+// the constants of this file and api.ts reads the configuration on import.
+jest.mock('../config', () => {
+  const testConfiguration: Configuration = {
+    company: { name: 'Test Company', address: '123 Test St', logo: 'https://example.com/logo.png' },
+    server: { numberOfProxies: 1, corsOrigin: ['https://example.com'], jwtSecret: 'test-jwt-secret', jwtExpiration: 3600, environment: 'test' },
+    loopsSo: { apiKey: 'test-loops-api-key', optInProperty: 'xOptInStatus' },
+    captcha: { provider: 'recaptcha', siteKey: 'test-site-key', secret: 'test-recaptcha-secret', threshold: 0.5, branding: 'disclaimer' },
+  };
+  return {
+    ...jest.requireActual('../config'),
+    loadConfiguration: jest.fn(() => testConfiguration)
+  };
+});
 import * as config from '../config';
 
 jest.mock('../subscription');
@@ -194,7 +198,7 @@ describe('API routes', () => {
 
       expect(response.body.subscribed).toBe(true);
       expect(subscription.updateSubscription).toHaveBeenCalledWith(
-        testConfiguration, { email: 'test@example.com', subscribe: true }, ['list-1']);
+        config.loadConfiguration(), { email: 'test@example.com', subscribe: true }, ['list-1']);
     });
 
     it('should return 403 when email does not match token', async () => {

@@ -1,7 +1,11 @@
 allowBuilds:
   '@parcel/watcher': true
+  '@swc/core': false
   esbuild: true
   netlify-cli: true
   sharp: true
   unix-dgram: true
   unrs-resolver: true
+minimumReleaseAgeExclude:
+  - express-openapi-validator@5.9.4
+  - ts-loader@10.0.2
