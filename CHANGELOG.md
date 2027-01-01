@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - people who unsubscribed before can sign up again
 - new settings: `LOOPS_MAILING_LISTS` and `LOOPS_OPT_IN_PROPERTY`
 - forms can request only managed lists; a form that uses a private list needs `LOOPS_MAILING_LISTS`
+- fix: people who typed capital letters in their email address can confirm their subscription
+- fix: links expire after one year by default instead of 1000 years
+- tokens, links that contain them and CAPTCHA tokens are logged only in development
+- fix: rate limits on Netlify count each client IP separately
+- fix: invalid requests get a 4xx status instead of 500
 
 ## [v1.1.1] - 2026-02-25
 - publish using node 22
