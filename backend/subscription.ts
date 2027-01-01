@@ -3,6 +3,7 @@ import { HttpError } from './error';
 import { verifyCaptcha } from './captcha';
 import { Loops, Contact, MailingLists } from './loops';
 import { authenticate, createToken, Identity } from './jwt';
+import { isSameEmail } from './email';
 import type { Configuration } from './config';
 
 export type SubscribeRequest = {
@@ -246,7 +247,7 @@ export async function refreshUserToken(config: Configuration, req: Request): Pro
   const {email, mailingLists} = authenticate(config.server, req, {acceptExpired: true});
   const request = req.body as RefreshUserTokenRequest;
   console.info(`refreshUserToken: ${JSON.stringify(request)} from ${req.ip}`);
-  if (request.email !== undefined && request.email !== email) {
+  if (request.email !== undefined && !isSameEmail(request.email, email)) {
     throw new HttpError({
       statusCode: 403,
       message: "Forbidden",
