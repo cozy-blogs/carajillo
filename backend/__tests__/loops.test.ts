@@ -17,6 +17,10 @@ jest.mock('loops', () => {
 });
 
 const mockLoopsConfig = {
+  server: {
+    numberOfProxies: 1, corsOrigin: false, jwtSecret: 'test-jwt-secret', jwtExpiration: 3600,
+    environment: 'production' as const,
+  },
   loopsSo: { apiKey: 'test-api-key', optInProperty: 'xOptInStatus' },
   company: {
     name: 'Test Company',
@@ -346,8 +350,26 @@ describe('loops', () => {
       ).rejects.toThrow('No transactional email configured');
     });
 
+    it.each([
+      ['production', false],
+      ['development', true],
+    ] as const)('should log the link with the token only in development (%s)', async (environment, logged) => {
+      const spies = (['log', 'info', 'debug'] as const).map((level) => jest.spyOn(console, level).mockImplementation());
+      mockLoopsClientInstance.listTransactionalEmails.mockResolvedValue({
+        data: [{ id: 'email-1', name: 'Confirm #EN', dataVariables: ['xOptInUrl'] }],
+        pagination: { nextCursor: null, nextPage: null },
+      });
+      const custom = new Loops({ ...mockLoopsConfig, server: { ...mockLoopsConfig.server, environment } });
+
+      await custom.sendConfirmationMail('test@example.com', new URL('https://example.com/confirm?token=secret'), 'en');
+
+      expect(spies.flatMap((spy) => spy.mock.calls).join().includes('token=secret')).toBe(logged);
+      spies.forEach((spy) => spy.mockRestore());
+    });
+
     it('should use company data from passed configuration', async () => {
       const customConfig = {
+        server: mockLoopsConfig.server,
         loopsSo: { apiKey: 'other-key', optInProperty: 'xOptInStatus' },
         company: {
           name: 'Other Company',

@@ -29,7 +29,8 @@ export async function subscribe(config: Configuration, req: Request) {
     request.language = req.acceptsLanguages().shift();
   }
 
-  console.info(`subscribe: ${JSON.stringify(request)} from ${remoteIp} to ${rootUrl}`);
+  const logged = config.server.environment === 'development' ? request : {...request, captchaToken: undefined};
+  console.info(`subscribe: ${JSON.stringify(logged)} from ${remoteIp} to ${rootUrl}`);
 
   const {email, mailingLists, captchaToken, ...properties} = request;
 

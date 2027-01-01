@@ -17,7 +17,7 @@ interface PartialConfiguration {
 const DEFAULT_CONFIGURATION = {
   server: {
     numberOfProxies: 1,
-    jwtExpiration: ms.default('1 year'),
+    jwtExpiration: ms.default('1 year') / 1000,
     corsOrigin: false as string[] | boolean,
     environment: 'production' as Environment,
   },
@@ -385,7 +385,7 @@ JWT_SECRET=${config.server.jwtSecret}
 # How long token in email confirmation link is valid
 # After this time another confirmation email will be sent when needed
 # See: https://github.com/vercel/ms#readme for time delta syntax
-JWT_EXPIRATION=${ms.default(config.server.jwtExpiration, { long: true })}
+JWT_EXPIRATION=${ms.default(config.server.jwtExpiration * 1000, { long: true })}
 
 # CAPTCHA provider (none|recaptcha|hcaptcha)
 CAPTCHA_PROVIDER=${config.captcha.provider}

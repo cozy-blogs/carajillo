@@ -65,7 +65,9 @@ export function validateToken(config: ServerConfiguration, jwt: string, issuer: 
   let payload: JwtPayload;
 
   try {
-    console.debug('validateToken', jwt);
+    if (config.environment === 'development') {
+      console.debug('validateToken', jwt);
+    }
     payload = verify(jwt, config.jwtSecret, {
       algorithms: [ALGORITHM],
       complete: false,

@@ -4,7 +4,7 @@ import { Configuration, loadConfiguration } from "./config";
 /**
  * Configuration required by the Loops module: API key and company data for transactional emails.
  */
-export type LoopsConfiguration = Pick<Configuration, "loopsSo" | "company">;
+export type LoopsConfiguration = Pick<Configuration, "loopsSo" | "company" | "server">;
 
 export interface Contact {
   id: string;
@@ -43,12 +43,15 @@ export class Loops {
   private readonly client: LoopsClient;
   private readonly company: LoopsConfiguration["company"];
   private readonly optInProperty: string;
+  private readonly logLinks: boolean;
   private readonly managedMailingLists?: string[];
   private readonly fetchTransactionalEmails: () => Promise<TransactionalEmailResource[]>;
 
   constructor(config: LoopsConfiguration) {
     this.client = new LoopsClient(config.loopsSo.apiKey);
     this.company = config.company;
+    // The links carry the token, which gives access to the subscription.
+    this.logLinks = config.server.environment === 'development';
     this.optInProperty = config.loopsSo.optInProperty;
     this.managedMailingLists = config.loopsSo.mailingLists;
     this.fetchTransactionalEmails = unpaginate(
@@ -266,8 +269,9 @@ export class Loops {
     const confirmationEmail =
       await this.findTransactionalEmail((email) => email.dataVariables.includes("xOptInUrl"), language);
     console.log(
-      `Sending ${confirmationEmail.name} to ${email} with ${confirmUrl}`
+      `Sending ${confirmationEmail.name} to ${email}`
     );
+    this.logLink(confirmUrl);
     console.log(
       `Data variables: ${JSON.stringify(confirmationEmail.dataVariables)}`
     );
@@ -290,8 +294,9 @@ export class Loops {
   ): Promise<void> {
     const tokenRefreshEmail = await this.findTransactionalEmail((email) => email.dataVariables.includes("xTokenRefreshUrl"), language);
     console.log(
-      `Sending ${tokenRefreshEmail.name} to ${email} with ${refreshUrl}`
+      `Sending ${tokenRefreshEmail.name} to ${email}`
     );
+    this.logLink(refreshUrl);
     await this.client.sendTransactionalEmail({
       email: email,
       transactionalId: tokenRefreshEmail.id,
@@ -302,6 +307,12 @@ export class Loops {
         xTokenRefreshUrl: refreshUrl.toString(),
       },
     });
+  }
+
+  private logLink(url: URL) {
+    if (this.logLinks) {
+      console.debug(`Link in the email: ${url}`);
+    }
   }
 
   /**
