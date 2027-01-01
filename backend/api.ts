@@ -8,6 +8,7 @@ import { middleware as errorMiddleware, HttpError } from "./error";
 import { middleware as openApiValidator } from "express-openapi-validator";
 import { openApiSpec } from "./openapi-spec";
 import { authenticate } from "./jwt";
+import { isSameEmail } from "./email";
 import rateLimit from "express-rate-limit";
 
 // business logic
@@ -116,7 +117,7 @@ router.get("/subscription", authenticateRateLimiter, async (req, res) => {
 router.put("/subscription", authenticateRateLimiter, async (req, res) => {
   const identity = authenticate(config.server, req);
   const request = req.body as UpdateSubscriptionRequest;
-  if (request.email !== identity.email) {
+  if (!isSameEmail(request.email, identity.email)) {
     throw new HttpError({
       statusCode: 403,
       message: "Forbidden",

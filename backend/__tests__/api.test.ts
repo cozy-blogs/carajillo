@@ -201,6 +201,17 @@ describe('API routes', () => {
         config.loadConfiguration(), { email: 'test@example.com', subscribe: true }, ['list-1']);
     });
 
+    it('should accept the lowercase email of a token with capital letters', async () => {
+      (jwt.authenticate as jest.Mock).mockReturnValue({ email: 'Test@Example.com' });
+      (subscription.updateSubscription as jest.Mock).mockResolvedValue({ success: true });
+
+      await request(app)
+        .put('/api/subscription')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ email: 'test@example.com', subscribe: true })
+        .expect(200);
+    });
+
     it('should return 403 when email does not match token', async () => {
       (jwt.authenticate as jest.Mock).mockReturnValue({ email: 'token@example.com' });
 
