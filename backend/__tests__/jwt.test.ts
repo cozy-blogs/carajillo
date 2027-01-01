@@ -46,6 +46,19 @@ describe('JWT', () => {
   });
 
   describe('validateToken', () => {
+    it.each([
+      ['production', 0],
+      ['development', 1],
+    ] as const)('should log the token only in development (%s)', (environment, calls) => {
+      (jwt.verify as jest.Mock).mockReturnValue({ sub: testEmail });
+      const debug = jest.spyOn(console, 'debug').mockImplementation();
+
+      validateToken({ ...testConfig, environment }, 'secret-token', testIssuer);
+
+      expect(debug.mock.calls.filter((args) => args.includes('secret-token'))).toHaveLength(calls);
+      debug.mockRestore();
+    });
+
     it('should return email when token is valid', () => {
       const mockVerify = jwt.verify as jest.Mock;
       mockVerify.mockReturnValue({ sub: testEmail, mailingLists: ['list-1'] });
