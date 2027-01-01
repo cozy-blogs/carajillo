@@ -70,7 +70,7 @@ pnpm run prepublishOnly
 1. Go to **Actions** tab in your repository
 2. Select **Publish to npm** workflow
 3. Click **Run workflow**
-4. Enter version number (e.g., `1.0.0`)
+4. Enter version number (e.g., `1.0.0`), a [semantic version](https://semver.org/) without `v`
 5. Click **Run workflow**
 
 ### Method 3: Manual via Command Line
