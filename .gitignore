@@ -34,3 +34,4 @@ coverage/
 *.lcov
 .nyc_output/
 
+*.log
